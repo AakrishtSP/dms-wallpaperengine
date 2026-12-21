@@ -5,8 +5,8 @@ import qs.Widgets
 import qs.DCommon.Widgets
 import qs.Modules.Plugins
 import qs.Modules.DDash
-import "ui"
-import "js/Utils.js" as Utils
+import "../ui"
+import "../js/Utils.js" as Utils
 
 // Dash tab: pick a scene for the screen the dash is open on. Playlists, span
 // groups and per-scene settings stay in the full picker and the settings page.
