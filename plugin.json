@@ -5,9 +5,21 @@
     "version": "1.2.1",
     "requires_dms": ">=2.0.0",
     "author": "sgtaziz",
-    "type": "daemon",
-    "capabilities": ["wallpaper", "animation"],
-    "component": "./LinuxWallpaperEnginePlugin.qml",
+    "type": "composite",
+    "capabilities": [
+        "wallpaper",
+        "animation",
+        "daemon",
+        "dash-tab"
+    ],
+    "components": {
+        "daemon": "./LinuxWallpaperEnginePlugin.qml",
+        "dash": "./WallpaperEngineTab.qml"
+    },
+    "dash": {
+        "title": "Wallpaper Engine",
+        "icon": "animated_images"
+    },
     "icon": "wallpaper",
     "settings": "./LinuxWallpaperEngineSettings.qml",
     "permissions": [

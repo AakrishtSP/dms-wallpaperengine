@@ -1131,6 +1131,8 @@ PluginComponent {
         magickProbe.command = ["sh", "-c", "command -v magick >/dev/null 2>&1"]
         magickProbe.running = true
         syncScenesWithData()
+        // the dash tab is a separate object; it reaches the daemon through this
+        pluginService?.setGlobalVar(pluginId, "daemon", root)
     }
 
     Process {
@@ -1229,6 +1231,7 @@ PluginComponent {
 
     Component.onDestruction: {
         console.info("LinuxWallpaperEngine: Plugin stopping, cleaning up processes")
+        pluginService?.setGlobalVar(pluginId, "daemon", null)
 
         for (const key in processes) {
             if (processes[key]) {

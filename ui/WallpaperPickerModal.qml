@@ -432,7 +432,7 @@ DModal {
         allScenes.clear()
         filteredScenes.clear()
         scanProcess.output = ""
-        const script = 'src="$1"; cd "$src" 2>/dev/null || exit 0; for dir in */; do id="${dir%/}"; [[ -f "$id/project.json" ]] || continue; title=$(jq -r \'.title // empty\' "$id/project.json" 2>/dev/null); [[ -n "$title" ]] || title="$id"; printf "%s|%s\\n" "$id" "$title"; done'
+        const script = Utils.sceneScanScript
         scanProcess.command = ["bash", "-c", script, "bash", source]
         scanProcess.running = true
     }
