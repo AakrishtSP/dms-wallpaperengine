@@ -45,6 +45,11 @@ PluginComponent {
     property var processStartTimes: ({})
     property var crashCounts: ({})
     property var staticSignatures: ({})
+    property var installedScenes: null
+    property var sceneImages: ({})
+    property bool managedScanning: false
+    property bool managedScanPending: false
+    property int dmsSyncSuppressed: 0
     property bool ready: false
     property bool haveMagick: false
     property bool paused: false
@@ -81,6 +86,21 @@ PluginComponent {
         interval: 50
         repeat: false
         onTriggered: syncScenesWithData()
+    }
+
+    Timer {
+        id: sceneWatchTimer
+        interval: 5000
+        repeat: true
+        running: root.ready
+        onTriggered: root.scanManagedWallpapers()
+    }
+
+    Connections {
+        target: typeof SessionData !== "undefined" ? SessionData : null
+        function onWallpaperRevisionChanged() { root.syncFromDmsWallpaper() }
+        function onMonitorWallpaperRevisionsChanged() { root.syncFromDmsWallpaper() }
+        function onWallpaperScopeRevisionChanged() { root.syncFromDmsWallpaper() }
     }
 
     // Crash recovery: relaunch outputs whose process died unexpectedly, with a
@@ -124,6 +144,7 @@ PluginComponent {
         if (!ready) return
         stopAllOutputs()
         syncScenesWithData()
+        scanManagedWallpapers()
     }
 
     function getSceneSettings(sceneId) {
@@ -356,6 +377,301 @@ PluginComponent {
         if (pluginService && pluginService.savePluginData) {
             pluginService.savePluginData(pluginId, key, value)
         }
+    }
+
+    function scanManagedWallpapers() {
+        if (!root.ready) return
+        if (root.managedScanning) {
+            root.managedScanPending = true
+            return
+        }
+        const source = root.backgroundsDir || root.steamWorkshopPath
+        if (!source) return
+        root.managedScanning = true
+        managedScanProcess.source = source
+        managedScanProcess.output = ""
+        managedScanProcess.command = ["bash", "-c", Utils.syncWallpapersScript, "bash", source, root.screenshotDir()]
+        managedScanProcess.running = true
+    }
+
+    function applyManagedScan(text) {
+        const lines = (text || "").split("\n")
+        const scenes = []
+        const images = {}
+        for (const line of lines) {
+            const trimmed = line.trim()
+            if (!trimmed) continue
+            const sep = trimmed.indexOf("|")
+            const id = sep >= 0 ? trimmed.slice(0, sep) : trimmed
+            if (!id) continue
+            scenes.push(id)
+            if (sep >= 0) {
+                const file = trimmed.slice(sep + 1).trim()
+                if (file) images[id] = file
+            }
+        }
+        scenes.sort()
+        const changed = !Utils.deepEqual(scenes, root.installedScenes)
+        root.installedScenes = scenes
+        root.sceneImages = images
+        root.ensureManagedFolderRegistered()
+        if (changed) {
+            console.info("LinuxWallpaperEngine: Installed scenes:", scenes.join(",") || "(none)")
+            root.cleanupMissingScenes()
+        }
+        root.repairManagedDmsWallpapers()
+    }
+
+    function ensureManagedFolderRegistered() {
+        if (typeof SessionData === "undefined" || typeof SessionData.set !== "function") return
+        const dir = root.screenshotDir()
+        const folders = Array.isArray(SessionData.wallpaperFolders) ? SessionData.wallpaperFolders : []
+        const existing = folders.find(f => f && f.path === dir)
+        if (!existing) {
+            SessionData.set("wallpaperFolders", folders.concat([{
+                "path": dir,
+                "recursive": false,
+                "hidden": false,
+                "appearance": ""
+            }]))
+            console.info("LinuxWallpaperEngine: Registered DMS wallpaper folder", dir)
+        } else if (existing.recursive) {
+            SessionData.set("wallpaperFolders", folders.map(f => f && f.path === dir ? Object.assign({}, f, { "recursive": false }) : f))
+        }
+        const selection = Array.isArray(SessionData.wallpaperFolderSelection) ? SessionData.wallpaperFolderSelection : []
+        if (selection.length > 0 && selection.indexOf(dir) < 0) {
+            SessionData.set("wallpaperFolderSelection", selection.concat([dir]))
+        }
+    }
+
+    function cleanupMissingScenes() {
+        const scenes = root.installedScenes
+        if (!Array.isArray(scenes)) return
+        const installed = {}
+        for (const id of scenes) installed[id] = true
+        const fallback = scenes.length > 0 ? scenes[0] : ""
+
+        const named = pluginData.namedPlaylists || {}
+        const nextNamed = {}
+        let namedChanged = false
+        for (const name of Object.keys(named)) {
+            const old = Array.isArray(named[name]) ? named[name] : []
+            const list = old.filter(id => !!installed[id])
+            if (list.length !== old.length) namedChanged = true
+            nextNamed[name] = list
+        }
+        if (namedChanged) root.saveKey("namedPlaylists", nextNamed)
+
+        const playlists = pluginData.monitorPlaylists || {}
+        const nextPlaylists = {}
+        let playlistsChanged = false
+        for (const owner of Object.keys(playlists)) {
+            const old = Array.isArray(playlists[owner]) ? playlists[owner] : []
+            const list = old.filter(id => !!installed[id])
+            if (list.length !== old.length) playlistsChanged = true
+            if (list.length > 0) nextPlaylists[owner] = list
+        }
+        if (playlistsChanged) root.saveKey("monitorPlaylists", nextPlaylists)
+
+        const groups = Utils.cloneSpanGroups(Utils.spanGroupsIn(store()))
+        let groupsChanged = false
+        for (const g of groups) {
+            const oldLen = g.playlist.length
+            g.playlist = g.playlist.filter(id => !!installed[id])
+            if (g.playlist.length !== oldLen) groupsChanged = true
+            if (g.scene && !installed[g.scene]) {
+                g.scene = g.playlist.length > 0 ? g.playlist[0] : fallback
+                groupsChanged = true
+            }
+        }
+        if (groupsChanged) root.saveKey("spanGroups", groups)
+
+        const activeNames = Object.assign({}, pluginData.activePlaylistNames || {})
+        let activeNamesChanged = false
+        for (const owner of Object.keys(activeNames)) {
+            if (Utils.ownerIsSpan(owner)) {
+                const group = groups.find(g => "span:" + g.id === owner)
+                if (!group || group.playlist.length === 0) {
+                    delete activeNames[owner]
+                    activeNamesChanged = true
+                }
+            } else if (!nextPlaylists[owner] || nextPlaylists[owner].length === 0) {
+                delete activeNames[owner]
+                activeNamesChanged = true
+            }
+        }
+        if (activeNamesChanged) root.saveKey("activePlaylistNames", activeNames)
+
+        const scenesCfg = Object.assign({}, pluginData.monitorScenes || {})
+        let scenesChanged = false
+        if (scenesCfg["*"] !== undefined && !installed[scenesCfg["*"]]) {
+            if (fallback) scenesCfg["*"] = fallback
+            else delete scenesCfg["*"]
+            scenesChanged = true
+        }
+        for (const owner of Object.keys(scenesCfg)) {
+            if (owner === "*") continue
+            if (installed[scenesCfg[owner]]) continue
+            if (scenesCfg["*"] !== undefined) {
+                delete scenesCfg[owner]
+            } else if (fallback) {
+                scenesCfg[owner] = fallback
+            } else {
+                delete scenesCfg[owner]
+            }
+            scenesChanged = true
+        }
+        if (scenesChanged) root.saveKey("monitorScenes", scenesCfg)
+
+        const activeTypeNow = pluginData.activeType || "scene"
+        if (activeTypeNow === "playlist") {
+            const anyPlaylist = Object.keys(nextPlaylists).some(owner => nextPlaylists[owner].length > 0) ||
+                groups.some(g => g.playlist.length > 0)
+            if (!anyPlaylist) root.saveKey("activeType", "scene")
+        }
+        if (namedChanged || playlistsChanged || groupsChanged || activeNamesChanged || scenesChanged) {
+            console.info("LinuxWallpaperEngine: Cleaned up unsubscribed scenes")
+        }
+    }
+
+    function expectedManagedImagePath(sceneId) {
+        if (!sceneId) return ""
+        const file = (root.sceneImages || {})[sceneId]
+        return file ? root.screenshotDir() + "/" + file : ""
+    }
+
+    function isManagedFolderPath(path) {
+        return !!path && typeof path === "string" && path.indexOf(root.screenshotDir() + "/") === 0
+    }
+
+    function sceneIdFromManagedPath(path) {
+        if (!root.isManagedFolderPath(path)) return ""
+        const rest = path.substring(root.screenshotDir().length + 1)
+        if (!rest || rest.indexOf("/") >= 0) return ""
+        const dot = rest.lastIndexOf(".")
+        return dot > 0 ? rest.substring(0, dot) : rest
+    }
+
+    function sceneForMonitorDms(monitor) {
+        if (root.activeType === "span") {
+            const groups = root.spanGroups || []
+            for (let i = 0; i < groups.length; ++i) {
+                const g = groups[i]
+                if (g && Array.isArray(g.monitors) && g.monitors.indexOf(monitor) >= 0) {
+                    return root.ownerCurrentScene("span:" + g.id)
+                }
+            }
+            return ""
+        }
+        const owner = root.resolveOwner(monitor)
+        return owner ? root.ownerCurrentScene(owner) : ""
+    }
+
+    function repairManagedDmsWallpapers() {
+        if (typeof SessionData === "undefined" || typeof SessionData.setWallpaper !== "function") return
+        const dir = root.screenshotDir()
+        if (!SessionData.perMonitorWallpaper) {
+            const path = SessionData.wallpaperPath
+            if (path && root.isManagedFolderPath(path) && path.substring(dir.length + 1).indexOf("/") < 0) {
+                let sceneId = ""
+                if (root.activeType === "span") {
+                    const groups = root.spanGroups || []
+                    if (groups.length > 0) sceneId = root.ownerCurrentScene("span:" + groups[0].id)
+                } else {
+                    sceneId = root.ownerCurrentScene("*")
+                }
+                const expected = root.expectedManagedImagePath(sceneId)
+                if (expected !== path) root.setDmsGlobalWallpaper(expected)
+            }
+            return
+        }
+        for (const m of root.connectedMonitors()) {
+            const path = SessionData.getMonitorWallpaper(m)
+            if (!path || !root.isManagedFolderPath(path)) continue
+            const rest = path.substring(dir.length + 1)
+            if (rest.indexOf("/") >= 0) continue
+            const expected = root.expectedManagedImagePath(root.sceneForMonitorDms(m))
+            if (expected !== path) root.setDmsMonitorWallpaper(m, expected, false)
+        }
+    }
+
+    function setDmsMonitorWallpaper(monitor, path, ensurePerMonitor) {
+        root.dmsSyncSuppressed++
+        try {
+            if (ensurePerMonitor !== false && !SessionData.perMonitorWallpaper) {
+                SessionData.setPerMonitorWallpaper(true)
+            }
+            SessionData.setMonitorWallpaper(monitor, path)
+        } finally {
+            root.dmsSyncSuppressed--
+        }
+    }
+
+    function setDmsGlobalWallpaper(path) {
+        root.dmsSyncSuppressed++
+        try {
+            SessionData.setWallpaper(path)
+        } finally {
+            root.dmsSyncSuppressed--
+        }
+    }
+
+    function ensureDmsPerMonitorWallpaper() {
+        if (SessionData.perMonitorWallpaper) return
+        root.dmsSyncSuppressed++
+        try {
+            SessionData.setPerMonitorWallpaper(true)
+        } finally {
+            root.dmsSyncSuppressed--
+        }
+    }
+
+    function hasPerMonitorSceneOverrides() {
+        const scenes = pluginData.monitorScenes || {}
+        for (const m of root.connectedMonitors()) {
+            if (scenes[m] !== undefined) return true
+        }
+        return false
+    }
+
+    function syncFromDmsWallpaper() {
+        if (!root.ready || root.dmsSyncSuppressed > 0 || root.installedScenes === null) return
+        if (typeof SessionData === "undefined") return
+        const installed = {}
+        for (const id of root.installedScenes) installed[id] = true
+
+        if (!SessionData.perMonitorWallpaper) {
+            const sceneId = root.sceneIdFromManagedPath(SessionData.wallpaperPath)
+            if (!sceneId || !installed[sceneId]) return
+            const already = root.activeType === "scene" &&
+                (pluginData.monitorScenes || {})["*"] === sceneId &&
+                !root.hasPerMonitorSceneOverrides()
+            if (already) return
+            console.info("LinuxWallpaperEngine: DMS selected scene", sceneId, "for all monitors")
+            root.setSceneForAllMonitors(sceneId)
+            return
+        }
+
+        const changes = []
+        for (const m of root.connectedMonitors()) {
+            const sceneId = root.sceneIdFromManagedPath(SessionData.getMonitorWallpaper(m))
+            if (!sceneId || !installed[sceneId]) continue
+            if (root.activeType === "scene") {
+                const owner = root.resolveOwner(m) || m
+                if (root.ownerStaticScene(owner) === sceneId) continue
+            }
+            changes.push({ monitor: m, sceneId: sceneId })
+        }
+        if (changes.length === 0) return
+
+        const scenes = Object.assign({}, pluginData.monitorScenes || {})
+        for (const change of changes) {
+            console.info("LinuxWallpaperEngine: DMS selected scene", change.sceneId, "for", change.monitor)
+            scenes[change.monitor] = change.sceneId
+        }
+        root.saveKey("monitorScenes", scenes)
+        if (root.activeType !== "scene") root.saveKey("activeType", "scene")
+        root.stopAllOutputs()
     }
 
     function discoverSteamPath() {
@@ -692,13 +1008,23 @@ PluginComponent {
         delete pendingLaunches[key]
     }
 
+    function sceneImageFileName(sceneId) {
+        return String(sceneId).replace(/[\\/]/g, "_")
+    }
+
     function staticScreenshotPath(output, sceneId) {
         const outDir = root.screenshotDir()
         Quickshell.execDetached(["mkdir", "-p", outDir])
-        if (output.kind === "span") {
-            return outDir + "/span-" + (output.groupId || "x") + "-" + sceneId + ".jpg"
+        return outDir + "/" + root.sceneImageFileName(sceneId) + ".jpg"
+    }
+
+    function outputStillCurrent(output, sceneId) {
+        if (!output) return false
+        const outputs = root.computeOutputs()
+        for (const o of outputs) {
+            if (o.key === output.key && root.ownerCurrentScene(o.owner, false) === sceneId) return true
         }
-        return outDir + "/" + output.monitors[0] + "-" + sceneId + ".jpg"
+        return false
     }
 
     function startStaticScreenshot(output, sceneId, settings, newSig) {
@@ -719,15 +1045,16 @@ PluginComponent {
         })
         if (output.kind === "span") {
             proc.pendingTimer = spanCropTimer.createObject(root, {
+                output: output,
                 spanPath: screenshotPath,
-                monitors: output.monitors.slice(),
                 sceneId: sceneId,
                 delayMs: captureWaitMs
             })
         } else {
             proc.pendingTimer = setWallpaperTimer.createObject(root, {
-                wallpaperMonitors: output.monitors.slice(),
+                output: output,
                 screenshotPath: screenshotPath,
+                sceneId: sceneId,
                 delayMs: captureWaitMs
             })
         }
@@ -736,17 +1063,14 @@ PluginComponent {
     }
 
     function applyStaticScreenshot(output, screenshotPath, sceneId) {
-        if (!output) return
+        if (!root.outputStillCurrent(output, sceneId)) return
         if (output.kind === "span") {
             root.applySpanScreenshot(screenshotPath, output.monitors.slice(), sceneId)
             return
         }
-        if (!SessionData.perMonitorWallpaper) {
-            SessionData.setPerMonitorWallpaper(true)
-        }
         for (const m of output.monitors) {
             console.info("LinuxWallpaperEngine: Set static fallback on", m, "to", screenshotPath)
-            SessionData.setMonitorWallpaper(m, screenshotPath)
+            root.setDmsMonitorWallpaper(m, screenshotPath, true)
         }
     }
 
@@ -762,6 +1086,10 @@ PluginComponent {
         return 1500 + Math.round((screenshotDelay / fps) * 1000)
     }
 
+    function cropsDir() {
+        return root.screenshotDir() + "/crops"
+    }
+
     function spanCropRects(monitors, sceneId) {
         const byName = {}
         for (const s of Quickshell.screens) byName[s.name] = s
@@ -772,7 +1100,7 @@ PluginComponent {
             return ax - bx
         })
 
-        const outDir = root.screenshotDir()
+        const outDir = root.cropsDir()
         let xOffset = 0
         const rects = []
         for (const m of sorted) {
@@ -780,20 +1108,18 @@ PluginComponent {
             const dpr = s ? (s.devicePixelRatio || 1) : 1
             const w = s ? Math.round(s.width * dpr) : 0
             const h = s ? Math.round(s.height * dpr) : 0
-            rects.push({ monitor: m, path: outDir + "/" + m + "-" + sceneId + ".jpg", x: xOffset, w: w, h: h })
+            rects.push({ monitor: m, path: outDir + "/" + root.sceneImageFileName(sceneId) + "-" + m + ".jpg", x: xOffset, w: w, h: h })
             xOffset += w
         }
         return rects
     }
 
     function applySpanScreenshot(spanPath, monitors, sceneId) {
-        if (!SessionData.perMonitorWallpaper) {
-            SessionData.setPerMonitorWallpaper(true)
-        }
+        root.ensureDmsPerMonitorWallpaper()
         if (!haveMagick) {
             console.warn("LinuxWallpaperEngine: magick not found; applying full span screenshot per monitor")
             for (const m of monitors) {
-                SessionData.setMonitorWallpaper(m, spanPath)
+                root.setDmsMonitorWallpaper(m, spanPath, true)
             }
             return
         }
@@ -803,7 +1129,7 @@ PluginComponent {
             Quickshell.execDetached(["magick", spanPath,
                 "-crop", r.w + "x" + r.h + "+" + r.x + "+0", "+repage", r.path])
             const setWallpaper = setWallpaperTimer.createObject(root, {
-                wallpaperMonitors: [r.monitor],
+                monitors: [r.monitor],
                 screenshotPath: r.path,
                 delayMs: 1500
             })
@@ -1218,8 +1544,8 @@ PluginComponent {
         id: spanCropTimer
 
         Timer {
+            property var output: null
             property string spanPath: ""
-            property var monitors: []
             property string sceneId: ""
             property int delayMs: 1500
 
@@ -1228,8 +1554,7 @@ PluginComponent {
             interval: delayMs
 
             onTriggered: {
-                if (!root.ready) { destroy(); return }
-                root.applySpanScreenshot(spanPath, monitors, sceneId)
+                if (root.ready) root.applyStaticScreenshot(output, spanPath, sceneId)
                 destroy()
             }
         }
@@ -1239,8 +1564,10 @@ PluginComponent {
         id: setWallpaperTimer
 
         Timer {
-            property var wallpaperMonitors: []
+            property var output: null
+            property var monitors: []
             property string screenshotPath: ""
+            property string sceneId: ""
             property int delayMs: 1500
 
             running: false
@@ -1248,13 +1575,16 @@ PluginComponent {
             interval: delayMs
 
             onTriggered: {
-                if (!SessionData.perMonitorWallpaper) {
-                    SessionData.setPerMonitorWallpaper(true)
+                if (output) {
+                    if (root.ready) root.applyStaticScreenshot(output, screenshotPath, sceneId)
+                } else {
+                    for (const m of monitors) {
+                        if (!root.ready || root.sceneForMonitorDms(m) !== sceneId) continue
+                        console.info("LinuxWallpaperEngine: Set wp on", m, "to", screenshotPath)
+                        root.setDmsMonitorWallpaper(m, screenshotPath, true)
+                    }
                 }
-                for (const m of wallpaperMonitors) {
-                    console.info("LinuxWallpaperEngine: Set wp on", m, "to", screenshotPath)
-                    SessionData.setMonitorWallpaper(m, screenshotPath)
-                }
+                destroy()
             }
         }
     }
@@ -1269,6 +1599,7 @@ PluginComponent {
         magickProbe.command = ["sh", "-c", "command -v magick >/dev/null 2>&1"]
         magickProbe.running = true
         syncScenesWithData()
+        scanManagedWallpapers()
         // the dash tab is a separate object; it reaches the daemon through this
         pluginService?.setGlobalVar(pluginId, "daemon", root)
     }
@@ -1279,12 +1610,37 @@ PluginComponent {
     }
 
     Process {
+        id: managedScanProcess
+        property string source: ""
+        property string output: ""
+
+        stdout: SplitParser {
+            onRead: (data) => {
+                managedScanProcess.output += data + "\n"
+            }
+        }
+
+        onExited: (code) => {
+            const text = managedScanProcess.output
+            const validSource = managedScanProcess.source === (root.backgroundsDir || root.steamWorkshopPath)
+            managedScanProcess.output = ""
+            root.managedScanning = false
+            if (code === 0 && validSource) root.applyManagedScan(text)
+            if (root.managedScanPending) {
+                root.managedScanPending = false
+                root.scanManagedWallpapers()
+            }
+        }
+    }
+
+    Process {
         id: pathCheckProcess
         property string testPath: ""
 
         onExited: (code) => {
             if (code === 0) {
                 steamWorkshopPath = testPath
+                root.scanManagedWallpapers()
             } else {
                 currentPathIndex++
                 checkNextPath()

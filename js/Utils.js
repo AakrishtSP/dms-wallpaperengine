@@ -5,6 +5,62 @@ function escapeRegex(str) {
 // bash -c script: prints "<id>|<title>" for every scene folder under $1, one per line
 var sceneScanScript = 'src="$1"; cd "$src" 2>/dev/null || exit 0; for dir in */; do id="${dir%/}"; [[ -f "$id/project.json" ]] || continue; title=$(jq -r \'.title // empty\' "$id/project.json" 2>/dev/null); [[ -n "$title" ]] || title="$id"; printf "%s|%s\\n" "$id" "$title"; done'
 
+// bash -c script: reconciles the DMS-managed wallpaper folder $2 with installed scenes in $1.
+// One image per installed scene, named "<id>.<ext>" (jpg preferred). Migrates legacy
+// "<output>-<id>.jpg" screenshots, seeds new scenes from preview.*, removes stale files, and
+// prints "<id>|<image file>" per installed scene.
+var syncWallpapersScript = [
+    'src="$1"; out="$2"',
+    '[ -d "$src" ] || exit 1',
+    'mkdir -p "$out" "$out/crops" || exit 1',
+    'shopt -s nullglob',
+    'declare -A want=() keep=() img=()',
+    'for d in "$src"/*/; do',
+    '  d="${d%/}"; id="${d##*/}"',
+    '  [ -f "$src/$id/project.json" ] || continue',
+    '  want["$id"]=1',
+    'done',
+    'for id in "${!want[@]}"; do',
+    '  chosen=""',
+    '  for ext in jpg jpeg png webp gif; do',
+    '    if [ -f "$out/$id.$ext" ]; then chosen="$out/$id.$ext"; break; fi',
+    '  done',
+    '  if [ -z "$chosen" ]; then',
+    '    old=("$out"/*-"$id".jpg "$out"/*-"$id".jpeg "$out"/*-"$id".png "$out"/*-"$id".webp "$out"/*-"$id".gif)',
+    '    if [ ${#old[@]} -gt 0 ]; then',
+    '      mv -f -- "${old[0]}" "$out/$id.jpg"; chosen="$out/$id.jpg"',
+    '    fi',
+    '  fi',
+    '  if [ -z "$chosen" ]; then',
+    '    preview=""',
+    '    for ext in jpg jpeg png webp gif; do',
+    '      if [ -f "$src/$id/preview.$ext" ]; then preview="$src/$id/preview.$ext"; break; fi',
+    '    done',
+    '    if [ -n "$preview" ]; then',
+    '      pext="${preview##*.}"',
+    '      if [ "$pext" = "jpg" ] || [ "$pext" = "jpeg" ]; then',
+    '        cp -f -- "$preview" "$out/$id.jpg" && chosen="$out/$id.jpg"',
+    '      elif command -v magick >/dev/null 2>&1 && magick "${preview}[0]" -quality 88 "$out/$id.jpg" 2>/dev/null; then',
+    '        chosen="$out/$id.jpg"',
+    '      else',
+    '        cp -f -- "$preview" "$out/$id.$pext" && chosen="$out/$id.$pext"',
+    '      fi',
+    '    fi',
+    '  fi',
+    '  if [ -n "$chosen" ]; then',
+    '    name="${chosen##*/}"; keep["$name"]=1; img["$id"]="$name"',
+    '  fi',
+    'done',
+    'for f in "$out"/*; do',
+    '  [ -f "$f" ] || continue',
+    '  name="${f##*/}"',
+    '  [ -n "${keep[$name]}" ] || rm -f -- "$f"',
+    'done',
+    'for id in "${!want[@]}"; do',
+    '  printf "%s|%s\\n" "$id" "${img[$id]}"',
+    'done'
+].join('\n')
+
 // Resolve a scene reference to its folder path (for preview/project.json). A sceneId containing "/"
 // is treated as an absolute path and used as-is (matches the engine's translateBackground). Plain
 // ids resolve against backgroundsDir when set (authoritative custom root), else the Steam path.
