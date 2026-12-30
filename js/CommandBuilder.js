@@ -82,6 +82,60 @@ function buildCommandArgs(o) {
     if (o.settings.disableParallax) args.push("--disable-parallax")
     if (o.settings.noAutoMute) args.push("--noautomute")
     if (o.settings.noAudioProcessing) args.push("--no-audio-processing")
+    var numberSetting = function (value, fallback) {
+        var parsed = Number(value)
+        return Number.isFinite(parsed) ? parsed : fallback
+    }
+    var positionX = numberSetting(o.settings.positionX, 0)
+    var positionY = numberSetting(o.settings.positionY, 0)
+    if (positionX !== 0) {
+        args.push("--position-x")
+        args.push(String(positionX / 100))
+    }
+    if (positionY !== 0) {
+        args.push("--position-y")
+        args.push(String(positionY / 100))
+    }
+    var playbackRate = numberSetting(o.settings.playbackRate, 100)
+    if (playbackRate !== 100) {
+        args.push("--playback-rate")
+        args.push(String(playbackRate / 100))
+    }
+    if (o.settings.antialias) {
+        args.push("--antialias")
+        args.push("fxaa")
+    }
+    var imageFilter = String(o.settings.imageFilter || "").trim()
+    if (imageFilter !== "") {
+        args.push("--image-filter")
+        args.push(imageFilter)
+        var filterStrength = numberSetting(o.settings.filterStrength, 100)
+        if (filterStrength !== 100) {
+            args.push("--filter-strength")
+            args.push(String(filterStrength / 100))
+        }
+    }
+    var brightness = numberSetting(o.settings.brightness, 100)
+    if (brightness !== 100) {
+        args.push("--brightness")
+        args.push(String(brightness / 100))
+    }
+    var contrast = numberSetting(o.settings.contrast, 100)
+    if (contrast !== 100) {
+        args.push("--contrast")
+        args.push(String(contrast / 100))
+    }
+    var saturation = numberSetting(o.settings.saturation, 100)
+    if (saturation !== 100) {
+        args.push("--saturation")
+        args.push(String(saturation / 100))
+    }
+    var hueShift = numberSetting(o.settings.hueShift, 0)
+    if (hueShift !== 0) {
+        args.push("--hue-shift")
+        args.push(String(hueShift))
+    }
+
     if (o.settings.noFullscreenPause) args.push("--no-fullscreen-pause")
     if (o.settings.fullscreenPauseOnlyActive) args.push("--fullscreen-pause-only-active")
     // tiling compositors (Hyprland, niri) cover the wallpaper with a maximized or workspace-filling

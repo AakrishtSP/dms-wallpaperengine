@@ -233,11 +233,38 @@ PluginComponent {
 
     function buildCommandArgs(options) {
         const args = CommandBuilder.buildCommandArgs(options)
-        if (options.settings && options.settings.pauseOnAnyWindow
-                && options.settings.pauseOnTiledOnly
-                && args.indexOf("--fullscreen-pause-tiled-only") === -1) {
-            args.push("--fullscreen-pause-tiled-only")
+        const settings = options.settings || {}
+        const addFlag = (flag, value) => {
+            if (args.indexOf(flag) === -1) args.push(flag, value)
         }
+        const numberSetting = (value, fallback) => {
+            const parsed = Number(value)
+            return Number.isFinite(parsed) ? parsed : fallback
+        }
+        if (settings.pauseOnAnyWindow && settings.pauseOnTiledOnly
+                && args.indexOf("--fullscreen-pause-tiled-only") === -1)
+            args.push("--fullscreen-pause-tiled-only")
+        const positionX = numberSetting(settings.positionX, 0)
+        const positionY = numberSetting(settings.positionY, 0)
+        if (positionX !== 0) addFlag("--position-x", String(positionX / 100))
+        if (positionY !== 0) addFlag("--position-y", String(positionY / 100))
+        const playbackRate = numberSetting(settings.playbackRate, 100)
+        if (playbackRate !== 100) addFlag("--playback-rate", String(playbackRate / 100))
+        if (settings.antialias) addFlag("--antialias", "fxaa")
+        const imageFilter = String(settings.imageFilter || "").trim()
+        if (imageFilter !== "") {
+            addFlag("--image-filter", imageFilter)
+            const filterStrength = numberSetting(settings.filterStrength, 100)
+            if (filterStrength !== 100) addFlag("--filter-strength", String(filterStrength / 100))
+        }
+        const brightness = numberSetting(settings.brightness, 100)
+        if (brightness !== 100) addFlag("--brightness", String(brightness / 100))
+        const contrast = numberSetting(settings.contrast, 100)
+        if (contrast !== 100) addFlag("--contrast", String(contrast / 100))
+        const saturation = numberSetting(settings.saturation, 100)
+        if (saturation !== 100) addFlag("--saturation", String(saturation / 100))
+        const hueShift = numberSetting(settings.hueShift, 0)
+        if (hueShift !== 0) addFlag("--hue-shift", String(hueShift))
         return args
     }
 

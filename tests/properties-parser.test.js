@@ -270,3 +270,50 @@ test('folder migration script copies files and removes only the legacy folder', 
         fs.rmSync(root, { recursive: true, force: true })
     }
 })
+
+test('visual effect settings are forwarded to the engine', () => {
+    const { buildCommandArgs } = loadScript('js/CommandBuilder.js')
+    const args = buildCommandArgs({
+        screenMode: 'root',
+        screenValue: 'eDP-1',
+        sceneId: '3470764447',
+        settings: {
+            silent: true,
+            fps: 144,
+            positionX: 10,
+            positionY: -5,
+            playbackRate: 150,
+            antialias: true,
+            imageFilter: 'lutx32_amber',
+            filterStrength: 75,
+            brightness: 110,
+            contrast: 90,
+            saturation: 120,
+            hueShift: 15
+        }
+    })
+    const valueOf = flag => args[args.indexOf(flag) + 1]
+    assert.equal(valueOf('--position-x'), '0.1')
+    assert.equal(valueOf('--position-y'), '-0.05')
+    assert.equal(valueOf('--playback-rate'), '1.5')
+    assert.equal(valueOf('--antialias'), 'fxaa')
+    assert.equal(valueOf('--image-filter'), 'lutx32_amber')
+    assert.equal(valueOf('--filter-strength'), '0.75')
+    assert.equal(valueOf('--brightness'), '1.1')
+    assert.equal(valueOf('--contrast'), '0.9')
+    assert.equal(valueOf('--saturation'), '1.2')
+    assert.equal(valueOf('--hue-shift'), '15')
+})
+
+test('default visual effect settings emit no extra engine flags', () => {
+    const { buildCommandArgs } = loadScript('js/CommandBuilder.js')
+    const args = buildCommandArgs({
+        screenMode: 'root',
+        screenValue: 'eDP-1',
+        sceneId: '3470764447',
+        settings: { silent: true, fps: 144, positionX: 0, positionY: 0, playbackRate: 100, antialias: false, imageFilter: '', filterStrength: 100, brightness: 100, contrast: 100, saturation: 100, hueShift: 0 }
+    })
+    for (const flag of ['--position-x', '--position-y', '--playback-rate', '--antialias', '--image-filter', '--filter-strength', '--brightness', '--contrast', '--saturation', '--hue-shift']) {
+        assert.ok(!args.includes(flag), flag + ' should not be passed for defaults')
+    }
+})

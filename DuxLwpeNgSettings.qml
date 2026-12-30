@@ -644,15 +644,29 @@ PluginSettings {
 
         // Render settings live on the Defaults tab (global Default Flags) and in each
         // wallpaper's Overrides modal, not duplicated on the Scene/Playlist/Span tabs.
-        RenderSettingsCard {
+        Loader {
+            id: renderSettingsLoader
             visible: root.currentTab === 3
             width: parent.width
-            heading: "Default Flags"
-            subheading: "Applied to every wallpaper; per-wallpaper overrides take precedence."
-            getOutputSetting: root.getOutputSetting
-            saveOutputSetting: root.saveOutputSetting
-            settingsSceneId: root.settingsSceneId
-            onConfigurePropertiesRequested: root.openSceneProperties(root.settingsSceneId)
+            height: visible && item ? item.implicitHeight : 0
+            source: Qt.resolvedUrl("ui/RenderSettingsCard.qml") + "?v=" + root.modalRevision
+
+            onLoaded: {
+                if (!item) return
+                item.width = Qt.binding(function () { return renderSettingsLoader.width })
+                item.heading = "Default Flags"
+                item.subheading = "Applied to every wallpaper; per-wallpaper overrides take precedence."
+                item.getOutputSetting = function (key, defaultValue) {
+                    return root.getOutputSetting(key, defaultValue)
+                }
+                item.saveOutputSetting = function (key, value) {
+                    root.saveOutputSetting(key, value)
+                }
+                item.settingsSceneId = Qt.binding(function () { return root.settingsSceneId })
+                item.configurePropertiesRequested.connect(function () {
+                    root.openSceneProperties(root.settingsSceneId)
+                })
+            }
         }
     }
 
@@ -1181,8 +1195,10 @@ PluginSettings {
 
     function openSceneOverrides(sceneId) {
         if (!sceneId) return
-        overridesModal.sceneId = sceneId
-        overridesModal.open()
+        const modal = overridesModalLoader.item
+        if (!modal) return
+        modal.sceneId = sceneId
+        modal.open()
     }
 
     function openSceneInBrowser(sceneId) {
@@ -1361,18 +1377,30 @@ PluginSettings {
         return defaults && typeof defaults === "object" ? defaults : {}
     }
 
+    // Keep defaults available even when the shell has an older cached Utils.js
+    readonly property var localFlagDefaults: ({
+        positionX: 0, positionY: 0, playbackRate: 100, antialias: false,
+        imageFilter: "", filterStrength: 100, brightness: 100, contrast: 100,
+        saturation: 100, hueShift: 0
+    })
+
+    function builtinFlagDefault(key) {
+        var value = Utils.builtinFlagDefault(key)
+        return value !== undefined ? value : localFlagDefaults[key]
+    }
+
     function getOutputSetting(key, defaultValue) {
         // read to make the binding depend on store changes
         settingsVersion
         var defaults = defaultsObject()
         if (defaults[key] !== undefined) return defaults[key]
         if (defaultValue !== undefined) return defaultValue
-        return Utils.builtinFlagDefault(key)
+        return builtinFlagDefault(key)
     }
 
     function saveOutputSetting(key, value) {
         var defaults = Object.assign({}, defaultsObject())
-        if (value === undefined || value === Utils.builtinFlagDefault(key)) {
+        if (value === undefined || value === builtinFlagDefault(key)) {
             delete defaults[key]
         } else {
             defaults[key] = value
@@ -1389,7 +1417,7 @@ PluginSettings {
         var defaults = defaultsObject()
         if (defaults[key] !== undefined) return defaults[key]
         if (defaultValue !== undefined) return defaultValue
-        return Utils.builtinFlagDefault(key)
+        return builtinFlagDefault(key)
     }
 
     function saveSceneOverride(sceneId, key, value) {
@@ -1398,7 +1426,7 @@ PluginSettings {
         var entry = Object.assign({}, allSettings[sceneId] || {})
         var overrides = Object.assign({}, entry.overrides || {})
         var defaults = defaultsObject()
-        var inherited = defaults[key] !== undefined ? defaults[key] : Utils.builtinFlagDefault(key)
+        var inherited = defaults[key] !== undefined ? defaults[key] : builtinFlagDefault(key)
         if (value === inherited) {
             delete overrides[key]
         } else {
@@ -1509,9 +1537,14 @@ PluginSettings {
             }
         }
 
-        SceneOverridesModal {
-            id: overridesModal
-            pluginSettings: root
+        Loader {
+            id: overridesModalLoader
+            source: Qt.resolvedUrl("ui/SceneOverridesModal.qml") + "?v=" + root.modalRevision
+
+            onLoaded: {
+                if (!item) return
+                item.pluginSettings = root
+            }
         }
     }
 }

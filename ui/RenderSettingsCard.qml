@@ -18,6 +18,20 @@ Column {
         "NVIDIA NVDEC (copy-back)",
         "Software decoding"
     ]
+    readonly property var imageFilterLabels: [
+        "None",
+        "Late Night", "Toxic Green", "Desert", "Midday Sun", "Retro Handheld", "Vibrant Contrast",
+        "Vibrant Darkness", "Amber", "Blueshift", "Beach", "Moon Light", "Color Boost", "Daisy",
+        "Sunrise", "Emerald", "Overcast", "Honey", "Autumn", "Sepia Modern", "Studio Lighting",
+        "Western", "Sunset", "Wasteland", "Shadow Boost", "Color Crush"
+    ]
+    readonly property var imageFilterKeys: [
+        "", "80s_post-apocalyptic_action", "aliens_2", "desert_4", "desperado", "gamebob_2", "k23_b",
+        "lutx32_adventure", "lutx32_amber", "lutx32_backsea", "lutx32_beach", "lutx32_bluenavy",
+        "lutx32_coloration", "lutx32_daisy", "lutx32_dusk", "lutx32_emeraldd", "lutx32_ferne",
+        "lutx32_honeyb", "lutx32_sandyskyd", "lutx32_slate", "lutx32_studio", "lutx32_westernf",
+        "setting_sun", "sharp_wasteland", "simple_film", "tower"
+    ]
 
     signal configurePropertiesRequested()
 
@@ -296,6 +310,178 @@ Column {
         color: Theme.outlineStrong
     }
 
+    Component {
+        id: visualSliderComponent
+
+        Column {
+            property string label: ""
+            property string description: ""
+            property string settingKey: ""
+            property real defaultValue: 0
+            property real minValue: 0
+            property real maxValue: 100
+            property string unit: "%"
+            width: parent.width
+            spacing: 2
+
+            Timer {
+                id: visualSaveTimer
+                interval: 450
+                repeat: false
+                onTriggered: saveOutputSetting(settingKey, Math.round(slider.currentValue))
+            }
+
+            Row {
+                width: parent.width
+                spacing: Theme.spacingM
+
+                StyledText {
+                    text: label
+                    font.pixelSize: Theme.fontSizeSmall
+                    width: 180
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                SliderInput {
+                    id: slider
+                    width: parent.width - 180 - Theme.spacingM
+                    minimum: minValue
+                    maximum: maxValue
+                    unit: parent.parent.unit
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Binding {
+                        target: slider
+                        property: "value"
+                        value: getOutputSetting(settingKey, defaultValue)
+                    }
+
+                    onValueEdited: visualSaveTimer.restart()
+                }
+            }
+
+            StyledText {
+                text: description
+                font.pixelSize: Theme.fontSizeSmall * 0.9
+                opacity: 0.5
+                width: parent.width
+                wrapMode: Text.Wrap
+            }
+        }
+    }
+
+    StyledText {
+        text: "Visual Effects"
+        font.pixelSize: Theme.fontSizeMedium
+        font.weight: Font.Medium
+    }
+
+    Column {
+        id: transformSettings
+        width: parent.width
+        spacing: Theme.spacingM
+    }
+
+    Column {
+        width: parent.width
+        spacing: 2
+
+        Row {
+            width: parent.width
+            spacing: Theme.spacingM
+
+            StyledText {
+                text: "Anti-aliasing"
+                font.pixelSize: Theme.fontSizeSmall
+                width: 180
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            DToggle {
+                id: antialiasToggle
+                anchors.verticalCenter: parent.verticalCenter
+
+                Binding {
+                    target: antialiasToggle
+                    property: "checked"
+                    value: getOutputSetting("antialias", false)
+                }
+
+                onToggled: {
+                    saveOutputSetting("antialias", checked)
+                }
+            }
+        }
+        StyledText {
+            text: "Final-pass FXAA anti-aliasing to smooth jagged edges (slight GPU cost)"
+            font.pixelSize: Theme.fontSizeSmall * 0.9
+            opacity: 0.5
+            width: parent.width
+            wrapMode: Text.Wrap
+        }
+    }
+
+    Column {
+        width: parent.width
+        spacing: 2
+
+        Row {
+            width: parent.width
+            spacing: Theme.spacingM
+
+            StyledText {
+                text: "Image Filter"
+                font.pixelSize: Theme.fontSizeSmall
+                width: 180
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            DDropdown {
+                id: imageFilterDropdown
+                width: parent.width - 180 - Theme.spacingM
+                options: root.imageFilterLabels
+                optionValues: root.imageFilterKeys
+                compactMode: true
+                anchors.verticalCenter: parent.verticalCenter
+
+                Binding {
+                    target: imageFilterDropdown
+                    property: "currentValue"
+                    value: getOutputSetting("imageFilter", "")
+                }
+
+                onValueChanged: (value) => {
+                    saveOutputSetting("imageFilter", value)
+                }
+            }
+        }
+        StyledText {
+            text: "Wallpaper Engine LUT image filter (25 presets) for color grading; Filter strength below controls the mix"
+            font.pixelSize: Theme.fontSizeSmall * 0.9
+            opacity: 0.5
+            width: parent.width
+            wrapMode: Text.Wrap
+        }
+    }
+
+    Column {
+        id: filterStrengthSettings
+        width: parent.width
+        spacing: Theme.spacingM
+    }
+
+    Column {
+        id: colorSettingsColumn
+        width: parent.width
+        spacing: Theme.spacingM
+    }
+
+    Rectangle {
+        width: parent.width
+        height: 1
+        color: Theme.outlineStrong
+    }
+
     StyledText {
         text: "Advanced Settings"
         font.pixelSize: Theme.fontSizeMedium
@@ -421,6 +607,39 @@ Column {
                     settingKey: "disableMouse"
                 }
             ])
+
+            visualSliderComponent.createObject(transformSettings, {
+                label: "Position X", description: "Shift the wallpaper horizontally as a percentage of the screen width",
+                settingKey: "positionX", defaultValue: 0, minValue: -100, maxValue: 100, unit: "%"
+            })
+            visualSliderComponent.createObject(transformSettings, {
+                label: "Position Y", description: "Shift the wallpaper vertically as a percentage of the screen height",
+                settingKey: "positionY", defaultValue: 0, minValue: -100, maxValue: 100, unit: "%"
+            })
+            visualSliderComponent.createObject(transformSettings, {
+                label: "Playback Rate", description: "Animation and video speed (100% = normal; applies to scenes and videos)",
+                settingKey: "playbackRate", defaultValue: 100, minValue: 25, maxValue: 400, unit: "%"
+            })
+            visualSliderComponent.createObject(filterStrengthSettings, {
+                label: "Filter Strength", description: "Mix amount for the selected image filter",
+                settingKey: "filterStrength", defaultValue: 100, minValue: 0, maxValue: 100, unit: "%"
+            })
+            visualSliderComponent.createObject(colorSettingsColumn, {
+                label: "Brightness", description: "Color correction brightness (100% = unchanged)",
+                settingKey: "brightness", defaultValue: 100, minValue: 0, maxValue: 200, unit: "%"
+            })
+            visualSliderComponent.createObject(colorSettingsColumn, {
+                label: "Contrast", description: "Color correction contrast (100% = unchanged)",
+                settingKey: "contrast", defaultValue: 100, minValue: 0, maxValue: 200, unit: "%"
+            })
+            visualSliderComponent.createObject(colorSettingsColumn, {
+                label: "Saturation", description: "Color correction saturation (100% = unchanged, 0% = grayscale)",
+                settingKey: "saturation", defaultValue: 100, minValue: 0, maxValue: 200, unit: "%"
+            })
+            visualSliderComponent.createObject(colorSettingsColumn, {
+                label: "Hue Shift", description: "Rotate all hues in degrees (-180 to 180)",
+                settingKey: "hueShift", defaultValue: 0, minValue: -180, maxValue: 180, unit: "°"
+            })
         }
     }
 }

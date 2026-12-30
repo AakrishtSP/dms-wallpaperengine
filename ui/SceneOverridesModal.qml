@@ -10,6 +10,7 @@ DModal {
 
     property string sceneId: ""
     property var pluginSettings: null
+    property string cardRevision: String(Date.now())
 
     readonly property int overrideCount: {
         if (!pluginSettings) return 0
@@ -106,20 +107,28 @@ DModal {
                         wrapMode: Text.Wrap
                     }
 
-                    RenderSettingsCard {
+                    Loader {
+                        id: renderSettingsCardLoader
                         width: parent.width
-                        heading: "Flags for this wallpaper"
-                        subheading: "Unchanged values inherit from Default Flags."
-                        getOutputSetting: function (key, defaultValue) {
-                            if (!root.pluginSettings) return defaultValue
-                            return root.pluginSettings.getSceneOverrideValue(root.sceneId, key, defaultValue)
-                        }
-                        saveOutputSetting: function (key, value) {
-                            if (root.pluginSettings) {
-                                root.pluginSettings.saveSceneOverride(root.sceneId, key, value)
+                        height: item ? item.implicitHeight : 0
+                        source: Qt.resolvedUrl("RenderSettingsCard.qml") + "?v=" + root.cardRevision
+
+                        onLoaded: {
+                            if (!item) return
+                            item.width = Qt.binding(function () { return renderSettingsCardLoader.width })
+                            item.heading = "Flags for this wallpaper"
+                            item.subheading = "Unchanged values inherit from Default Flags."
+                            item.getOutputSetting = function (key, defaultValue) {
+                                if (!root.pluginSettings) return defaultValue
+                                return root.pluginSettings.getSceneOverrideValue(root.sceneId, key, defaultValue)
                             }
+                            item.saveOutputSetting = function (key, value) {
+                                if (root.pluginSettings) {
+                                    root.pluginSettings.saveSceneOverride(root.sceneId, key, value)
+                                }
+                            }
+                            item.settingsSceneId = Qt.binding(function () { return root.sceneId })
                         }
-                        settingsSceneId: root.sceneId
                     }
                 }
             }
