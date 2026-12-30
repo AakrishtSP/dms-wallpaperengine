@@ -123,13 +123,13 @@ function builtinFlagDefault(key) {
     return BUILTIN_FLAG_DEFAULTS[key]
 }
 
-// Schema 2 introduced global Default Flags (defaultSettings) plus sparse per-wallpaper
-// overrides (sceneSettings[sceneId].overrides). Migrate the old per-output config once:
-// the `*` settings become defaults; if only one explicit monitor had settings, fold those
-// into defaults too so the effective flags stay identical. Explicit per-monitor overrides
-// on multi-monitor setups are kept so their effective flags stay unchanged.
+// Schema 2 introduced global Default Flags (defaultSettings) plus per-wallpaper overrides.
+// Schema 3 removes the redundant per-monitor/span override layer: only Default Flags and
+// per-wallpaper overrides remain. Migrate old per-output settings once, folding any explicit
+// monitor/span overrides into Default Flags so their values are preserved.
 function migrateLegacySettings(store) {
-    if (Number(storeGet(store, "settingsSchema", 0)) >= 2) return false
+    const schema = Number(storeGet(store, "settingsSchema", 0))
+    if (schema >= 3) return false
 
     const outputSettings = Object.assign({}, storeGet(store, "outputSettings", {}))
     let defaults = Object.assign({}, storeGet(store, "defaultSettings", {}))
@@ -137,27 +137,30 @@ function migrateLegacySettings(store) {
         return owner !== "*" && !ownerIsSpan(owner)
     })
 
-    if (Object.keys(defaults).length === 0) {
-        defaults = Object.assign({}, outputSettings["*"] || {})
-        if (explicitOwners.length === 1) {
-            Object.assign(defaults, outputSettings[explicitOwners[0]] || {})
+    if (schema < 2) {
+        if (Object.keys(defaults).length === 0) {
+            defaults = Object.assign({}, outputSettings["*"] || {})
+            if (explicitOwners.length === 1) {
+                Object.assign(defaults, outputSettings[explicitOwners[0]] || {})
+            }
         }
-    }
-
-    const remaining = {}
-    for (const owner of Object.keys(outputSettings)) {
-        if (owner === "*") continue
-        if (ownerIsSpan(owner)) {
-            remaining[owner] = outputSettings[owner]
-            continue
+        if (explicitOwners.length > 1) {
+            for (const owner of explicitOwners) {
+                Object.assign(defaults, outputSettings[owner] || {})
+            }
         }
-        if (explicitOwners.length <= 1) continue
-        remaining[owner] = outputSettings[owner]
+        for (const owner of Object.keys(outputSettings)) {
+            if (ownerIsSpan(owner)) Object.assign(defaults, outputSettings[owner] || {})
+        }
+    } else {
+        for (const owner of Object.keys(outputSettings)) {
+            if (owner !== "*") Object.assign(defaults, outputSettings[owner] || {})
+        }
     }
 
     store.save("defaultSettings", defaults)
-    store.save("outputSettings", remaining)
-    store.save("settingsSchema", 2)
+    store.save("outputSettings", {})
+    store.save("settingsSchema", 3)
     return true
 }
 

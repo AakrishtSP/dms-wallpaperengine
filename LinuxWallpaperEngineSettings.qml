@@ -27,7 +27,6 @@ PluginSettings {
 
     property int currentTab: 0
     property string selectedSpanGroupId: ""
-    readonly property bool editingDefaults: currentTab === 3 || (((currentTab === 0 || currentTab === 1) && selectedMonitor === "*"))
     property string settingsOwner: currentTab === 3 ? "__defaults__" : (currentTab === 2 ? ("span:" + selectedSpanGroupId) : selectedMonitor)
     property string settingsSceneId: {
         currentSceneRefresh
@@ -618,12 +617,13 @@ PluginSettings {
             }
         }
 
+        // Render settings live on the Defaults tab (global Default Flags) and in each
+        // wallpaper's Overrides modal, not duplicated on the Scene/Playlist/Span tabs.
         RenderSettingsCard {
+            visible: root.currentTab === 3
             width: parent.width
-            heading: root.editingDefaults ? "Default Flags" : "Monitor & Span Overrides"
-            subheading: root.editingDefaults
-                ? "Applied to every wallpaper. Per-monitor and per-wallpaper overrides take precedence."
-                : "Overrides Default Flags for this monitor/span. Per-wallpaper overrides take precedence."
+            heading: "Default Flags"
+            subheading: "Applied to every wallpaper; per-wallpaper overrides take precedence."
             getOutputSetting: root.getOutputSetting
             saveOutputSetting: root.saveOutputSetting
             settingsSceneId: root.settingsSceneId
@@ -1100,9 +1100,6 @@ PluginSettings {
     function openSceneOverrides(sceneId) {
         if (!sceneId) return
         overridesModal.sceneId = sceneId
-        overridesModal.baseOwner = (currentTab === 2 || (currentTab !== 3 && selectedMonitor !== "*"))
-            ? settingsOwner
-            : ""
         overridesModal.open()
     }
 
@@ -1278,71 +1275,43 @@ PluginSettings {
     }
 
     function getOutputSetting(key, defaultValue) {
-        // read to make the binding depend on them (store change + active owner)
+        // read to make the binding depend on store changes
         settingsVersion
-        var owner = settingsOwner
         var defaults = defaultsObject()
-        if (owner === "__defaults__" || owner === "*") {
-            return defaults[key] !== undefined ? defaults[key] : defaultValue
-        }
-        var all = loadValue("outputSettings", {})
-        var override = all[owner] || {}
-        if (override[key] !== undefined) return override[key]
         if (defaults[key] !== undefined) return defaults[key]
         if (defaultValue !== undefined) return defaultValue
         return Utils.builtinFlagDefault(key)
     }
 
     function saveOutputSetting(key, value) {
-        var owner = settingsOwner
-        if (owner === "__defaults__" || owner === "*") {
-            var defaults = Object.assign({}, defaultsObject())
-            if (value === undefined) delete defaults[key]
-            else defaults[key] = value
-            saveValue("defaultSettings", defaults)
-            return
-        }
-        if (!owner || owner === "span:") return
-        var defaults = defaultsObject()
-        var all = Object.assign({}, loadValue("outputSettings", {}))
-        var current = Object.assign({}, all[owner] || {})
-        var inherited = defaults[key] !== undefined ? defaults[key] : Utils.builtinFlagDefault(key)
-        if (value === inherited) {
-            delete current[key]
+        var defaults = Object.assign({}, defaultsObject())
+        if (value === undefined || value === Utils.builtinFlagDefault(key)) {
+            delete defaults[key]
         } else {
-            current[key] = value
+            defaults[key] = value
         }
-        if (Object.keys(current).length === 0) delete all[owner]
-        else all[owner] = current
-        saveValue("outputSettings", all)
+        saveValue("defaultSettings", defaults)
     }
 
-    function getEffectiveBaseSetting(owner, key, defaultValue) {
-        settingsVersion
-        var defaults = defaultsObject()
-        if (owner && owner !== "__defaults__" && owner !== "*") {
-            var all = loadValue("outputSettings", {})
-            var override = all[owner] || {}
-            if (override[key] !== undefined) return override[key]
-        }
-        return defaults[key] !== undefined ? defaults[key] : defaultValue
-    }
-
-    function getSceneOverrideValue(sceneId, owner, key, defaultValue) {
+    function getSceneOverrideValue(sceneId, key, defaultValue) {
         settingsVersion
         var allSettings = loadValue("sceneSettings", {})
         var entry = allSettings[sceneId] || {}
         var overrides = entry.overrides || {}
         if (overrides[key] !== undefined) return overrides[key]
-        return getEffectiveBaseSetting(owner, key, defaultValue)
+        var defaults = defaultsObject()
+        if (defaults[key] !== undefined) return defaults[key]
+        if (defaultValue !== undefined) return defaultValue
+        return Utils.builtinFlagDefault(key)
     }
 
-    function saveSceneOverride(sceneId, owner, key, value) {
+    function saveSceneOverride(sceneId, key, value) {
         if (!sceneId) return
         var allSettings = Object.assign({}, loadValue("sceneSettings", {}))
         var entry = Object.assign({}, allSettings[sceneId] || {})
         var overrides = Object.assign({}, entry.overrides || {})
-        var inherited = getEffectiveBaseSetting(owner, key, undefined)
+        var defaults = defaultsObject()
+        var inherited = defaults[key] !== undefined ? defaults[key] : Utils.builtinFlagDefault(key)
         if (value === inherited) {
             delete overrides[key]
         } else {

@@ -9,7 +9,6 @@ DModal {
     id: root
 
     property string sceneId: ""
-    property string baseOwner: ""
     property var pluginSettings: null
 
     readonly property int overrideCount: {
@@ -100,7 +99,7 @@ DModal {
                     spacing: Theme.spacingM
 
                     StyledText {
-                        text: "Changes here apply to this wallpaper on every monitor and override Default Flags and monitor/span overrides. Values matching the inherited setting are not stored as overrides."
+                        text: "Changes here apply only to this wallpaper and override Default Flags. Values matching the inherited Default Flags are not stored as overrides."
                         font.pixelSize: Theme.fontSizeSmall
                         opacity: 0.65
                         width: parent.width
@@ -110,14 +109,14 @@ DModal {
                     RenderSettingsCard {
                         width: parent.width
                         heading: "Flags for this wallpaper"
-                        subheading: "Unchanged values inherit from Default Flags / monitor overrides."
+                        subheading: "Unchanged values inherit from Default Flags."
                         getOutputSetting: function (key, defaultValue) {
                             if (!root.pluginSettings) return defaultValue
-                            return root.pluginSettings.getSceneOverrideValue(root.sceneId, root.baseOwner, key, defaultValue)
+                            return root.pluginSettings.getSceneOverrideValue(root.sceneId, key, defaultValue)
                         }
                         saveOutputSetting: function (key, value) {
                             if (root.pluginSettings) {
-                                root.pluginSettings.saveSceneOverride(root.sceneId, root.baseOwner, key, value)
+                                root.pluginSettings.saveSceneOverride(root.sceneId, key, value)
                             }
                         }
                         settingsSceneId: root.sceneId

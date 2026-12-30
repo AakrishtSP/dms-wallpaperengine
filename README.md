@@ -43,13 +43,12 @@ The **Scene** tab shows a large preview of the current scene. The **Playlist** a
 The plugin registers a **Wallpaper Engine** DankBar widget (`dankbar-widget`) — add it from DankBar's widget picker. The bar pill shows the current scene title, and clicking it opens a popout with Previous / Next / Random rotation controls, Browse Wallpapers, and Open Settings.
 
 ### Default flags and per-wallpaper overrides
-Settings now stack in a predictable order:
+Render settings have exactly two layers:
 
-1. **Default Flags** — set once on the **Defaults** tab (or on the **All Monitors** scope); applies to every wallpaper.
-2. **Monitor / Span overrides** — optional per-monitor or per-span-group overrides on the Scene / Playlist / Span tabs.
-3. **Per-wallpaper overrides** — use the **Overrides** button next to any scene to change FPS, volume, scaling, decoder, pause behavior, particles, etc. for that wallpaper on every monitor. Each value inherits the effective default until changed; values equal to the inherited setting are not stored, and **Clear All Overrides** resets the whole scene.
+1. **Default Flags** — set once on the **Defaults** tab; applies to every wallpaper.
+2. **Per-wallpaper overrides** — use the **Overrides** button next to any scene to change FPS, volume, scaling, decoder, pause behavior, particles, etc. for that wallpaper only. Unchanged values inherit Default Flags; values equal to the inherited setting are not stored, and **Clear All Overrides** resets the scene.
 
-Older installations are migrated automatically: the old `*` settings become Default Flags, and a single explicit monitor's settings are folded into Default Flags so current behavior is preserved.
+Older installations are migrated automatically: the old `*` and per-monitor settings are folded into Default Flags so current behavior is preserved.
 
 All sliders (FPS, volume, playlist interval, screenshot delay, scene property values) have a numeric input box next to the slider so exact values can be typed.
 
@@ -69,19 +68,19 @@ The unified picker provides a searchable scene grid, named playlists, span group
 Crash recovery: if a wallpaper process dies unexpectedly it is restarted after 2s, but after three consecutive crashes (each under 30s uptime) the plugin gives up on that output and logs an error instead of respawning forever.
 
 ### Settings layers
-Default Flags provide the base flags; per-monitor and per-span-group overrides handle multi-screen differences; per-wallpaper overrides handle scene-specific tuning. **Scene Properties** (`--set-property`) remain per-scene since those values are intrinsic to the wallpaper's content.
+Default Flags provide the base flags; per-wallpaper overrides handle scene-specific tuning. **Scene Properties** (`--set-property`) remain per-scene since those values are intrinsic to the wallpaper's content.
 
 **Playlist interval can be set to 0** for manual/IPC-only scene swapping (the rotation only advances when you call `dms ipc call linuxWallpaperEngine next|prev|random`).
 
 ### All Monitors default (`*`)
-The Monitor dropdown includes an **All Monitors (`*`)** option. Editing render settings with `*` selected edits **Default Flags**, so they apply to every monitor unless a monitor/span override or per-wallpaper override replaces them.
+The Monitor dropdown includes an **All Monitors (`*`)** option for choosing a default scene for monitors without their own scene config. Render settings are global on the **Defaults** tab and per-wallpaper via **Overrides**.
 
 When `*` is in playlist mode, all monitors inheriting it show the **same** wallpaper and rotate in sync (no independent shuffle), and audio plays from only one instance to avoid echo.
 
 ### Span groups (`--screen-span`)
 The **Span** tab lets you stretch a single wallpaper across multiple monitors (e.g. a 5120x1440 wallpaper across two 2560x1440 panels). Use the Groups dropdown to add/select a group, toggle its monitors, and pick a scene or rotation.
 
-The plugin launches one `linux-wallpaperengine` process with `--screen-span m1,m2,... --bg <id>`; the engine uses `xdg-output` for correct per-monitor positioning. Render settings are per span group (see above).
+The plugin launches one `linux-wallpaperengine` process with `--screen-span m1,m2,... --bg <id>`; the engine uses `xdg-output` for correct per-monitor positioning. Render settings come from Default Flags plus the active scene's per-wallpaper overrides.
 
 Requires a `linux-wallpaperengine` build that includes the `--screen-span` feature (upstream PR #557, merged).
 
