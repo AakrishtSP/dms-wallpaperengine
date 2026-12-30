@@ -27,14 +27,29 @@ cp -r LinuxWallpaperEngine ~/.config/DankMaterialShell/plugins/
 ## Features
 
 ### The active tab is the global config type
-The settings page has three tabs, and the tab you're on is the **one global config type that renders** — the others are fully ignored (but stay saved):
+The settings page has four tabs. **Scene**, **Playlist**, and **Span** select the **one global config type that renders** — the others are fully ignored (but stay saved):
 - **Scene** — only per-monitor static scenes render (one per monitor; `*` is the default for unconfigured monitors).
 - **Playlist** — only per-monitor playlists render (rotating scenes, with shuffle/interval).
 - **Span** — only span groups render (one wallpaper stretched across multiple monitors, with its own scene or rotation + shuffle/interval).
+- **Defaults** — engine flags applied to every wallpaper; this tab never changes what is rendering.
 
-So if you have a scene configured and switch to the Span tab, the scene stops rendering and only span groups render — switch back to Scene and it returns. Nothing is erased; the tab just selects which type is active. The active tab is remembered, so reopening settings highlights the same tab. (To run a single scene under the Span tab, make a 1-monitor span group.)
+So if you have a scene configured and switch to the Span tab, the scene stops rendering and only span groups render — switch back to Scene and it returns. Nothing is erased; the tab just selects which type is active. The active rendering tab is remembered, so reopening settings highlights the same tab. (To run a single scene under the Span tab, make a 1-monitor span group.)
 
-The **Scene** tab shows a large preview of the current scene. The **Playlist** and **Span** tabs show a table of the rotation's scenes (thumbnail + scene id + Properties + Remove), with Browse and an add-by-ID field below.
+The **Scene** tab shows a large preview of the current scene. The **Playlist** and **Span** tabs show a table of the rotation's scenes (thumbnail + scene id + Properties + Overrides + Remove), with Browse and an add-by-ID field below.
+
+### DankBar widget
+The plugin registers a **Wallpaper Engine** DankBar widget (`dankbar-widget`) — add it from DankBar's widget picker. The bar pill shows the current scene title, and clicking it opens a popout with Previous / Next / Random rotation controls, Browse Wallpapers, and Open Settings.
+
+### Default flags and per-wallpaper overrides
+Settings now stack in a predictable order:
+
+1. **Default Flags** — set once on the **Defaults** tab (or on the **All Monitors** scope); applies to every wallpaper.
+2. **Monitor / Span overrides** — optional per-monitor or per-span-group overrides on the Scene / Playlist / Span tabs.
+3. **Per-wallpaper overrides** — use the **Overrides** button next to any scene to change FPS, volume, scaling, decoder, pause behavior, particles, etc. for that wallpaper on every monitor. Each value inherits the effective default until changed; values equal to the inherited setting are not stored, and **Clear All Overrides** resets the whole scene.
+
+Older installations are migrated automatically: the old `*` settings become Default Flags, and a single explicit monitor's settings are folded into Default Flags so current behavior is preserved.
+
+All sliders (FPS, volume, playlist interval, screenshot delay, scene property values) have a numeric input box next to the slider so exact values can be typed.
 
 ### Wallpaper picker and named playlists
 The unified picker provides a searchable scene grid, named playlists, span groups, per-playlist interval and shuffle settings, and persistent scroll positions. It serves both hosts: the settings page's **Browse** buttons open it in a minimal scene-only form (playlist/span sections hidden), and the daemon exposes the full picker through the `picker` IPC commands. Double-click a scene to apply it to the picker's target, or a non-empty playlist / span group to activate it.
@@ -51,13 +66,13 @@ The unified picker provides a searchable scene grid, named playlists, span group
 
 Crash recovery: if a wallpaper process dies unexpectedly it is restarted after 2s, but after three consecutive crashes (each under 30s uptime) the plugin gives up on that output and logs an error instead of respawning forever.
 
-### Settings are per-output
-Each monitor, `*`, and span group keeps its own scaling, FPS, volume, silent, screenshot delay, and advanced toggles — a 1440p monitor and a spanned pair showing the same scene can have different scaling or FPS. The one exception is **Configure Scene Properties** (`--set-property`), which stays per-scene since those values are intrinsic to the wallpaper's content.
+### Settings layers
+Default Flags provide the base flags; per-monitor and per-span-group overrides handle multi-screen differences; per-wallpaper overrides handle scene-specific tuning. **Scene Properties** (`--set-property`) remain per-scene since those values are intrinsic to the wallpaper's content.
 
 **Playlist interval can be set to 0** for manual/IPC-only scene swapping (the rotation only advances when you call `dms ipc call linuxWallpaperEngine next|prev|random`).
 
 ### All Monitors default (`*`)
-The Monitor dropdown includes an **All Monitors (`*`)** option. A config set on `*` acts as the default for every monitor that does NOT have its own config explicitly set. Monitors with their own config take precedence over `*`.
+The Monitor dropdown includes an **All Monitors (`*`)** option. Editing render settings with `*` selected edits **Default Flags**, so they apply to every monitor unless a monitor/span override or per-wallpaper override replaces them.
 
 When `*` is in playlist mode, all monitors inheriting it show the **same** wallpaper and rotate in sync (no independent shuffle), and audio plays from only one instance to avoid echo.
 

@@ -101,6 +101,66 @@ function storeGet(store, key, fallback) {
     return value === undefined ? fallback : value
 }
 
+// Built-in defaults mirror the defaults in RenderSettingsCard / CommandBuilder.
+const BUILTIN_FLAG_DEFAULTS = {
+    scaling: "default",
+    fps: 30,
+    hwdec: "auto",
+    silent: true,
+    volume: 50,
+    screenshotDelay: 5,
+    disableParticles: false,
+    disableParallax: false,
+    noFullscreenPause: false,
+    fullscreenPauseOnlyActive: false,
+    pauseOnAnyWindow: false,
+    noAutoMute: false,
+    noAudioProcessing: false,
+    disableMouse: false
+}
+
+function builtinFlagDefault(key) {
+    return BUILTIN_FLAG_DEFAULTS[key]
+}
+
+// Schema 2 introduced global Default Flags (defaultSettings) plus sparse per-wallpaper
+// overrides (sceneSettings[sceneId].overrides). Migrate the old per-output config once:
+// the `*` settings become defaults; if only one explicit monitor had settings, fold those
+// into defaults too so the effective flags stay identical. Explicit per-monitor overrides
+// on multi-monitor setups are kept so their effective flags stay unchanged.
+function migrateLegacySettings(store) {
+    if (Number(storeGet(store, "settingsSchema", 0)) >= 2) return false
+
+    const outputSettings = Object.assign({}, storeGet(store, "outputSettings", {}))
+    let defaults = Object.assign({}, storeGet(store, "defaultSettings", {}))
+    const explicitOwners = Object.keys(outputSettings).filter(function (owner) {
+        return owner !== "*" && !ownerIsSpan(owner)
+    })
+
+    if (Object.keys(defaults).length === 0) {
+        defaults = Object.assign({}, outputSettings["*"] || {})
+        if (explicitOwners.length === 1) {
+            Object.assign(defaults, outputSettings[explicitOwners[0]] || {})
+        }
+    }
+
+    const remaining = {}
+    for (const owner of Object.keys(outputSettings)) {
+        if (owner === "*") continue
+        if (ownerIsSpan(owner)) {
+            remaining[owner] = outputSettings[owner]
+            continue
+        }
+        if (explicitOwners.length <= 1) continue
+        remaining[owner] = outputSettings[owner]
+    }
+
+    store.save("defaultSettings", defaults)
+    store.save("outputSettings", remaining)
+    store.save("settingsSchema", 2)
+    return true
+}
+
 function spanGroupsIn(store) {
     const groups = storeGet(store, "spanGroups", [])
     return Array.isArray(groups) ? groups : []

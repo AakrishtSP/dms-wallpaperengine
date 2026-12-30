@@ -26,7 +26,8 @@ PluginSettings {
 
     property int currentTab: 0
     property string selectedSpanGroupId: ""
-    property string settingsOwner: currentTab === 2 ? ("span:" + selectedSpanGroupId) : selectedMonitor
+    readonly property bool editingDefaults: currentTab === 3 || (((currentTab === 0 || currentTab === 1) && selectedMonitor === "*"))
+    property string settingsOwner: currentTab === 3 ? "__defaults__" : (currentTab === 2 ? ("span:" + selectedSpanGroupId) : selectedMonitor)
     property string settingsSceneId: {
         currentSceneRefresh
         spanVersion
@@ -71,6 +72,12 @@ PluginSettings {
     }
 
     Component.onCompleted: {
+        if (pluginService) {
+            Utils.migrateLegacySettings({
+                load: function (key, fallback) { return root.loadValue(key, fallback) },
+                save: function (key, value) { root.saveValue(key, value) }
+            })
+        }
         discoverSteamPath()
     }
 
@@ -91,6 +98,7 @@ PluginSettings {
     }
 
     onCurrentTabChanged: {
+        if (currentTab === 3) return
         var type = currentTab === 1 ? "playlist" : (currentTab === 2 ? "span" : "scene")
         saveValue("activeType", type)
         if (currentTab === 2) ensureSpanGroupSelected()
@@ -156,8 +164,8 @@ PluginSettings {
         width: parent.width
         height: 36
         tabHeight: 36
-        model: [{text: "Scene"}, {text: "Playlist"}, {text: "Span"}]
-        currentIndex: root.currentTab
+        model: [{text: "Scene"}, {text: "Playlist"}, {text: "Span"}, {text: "Defaults"}]
+        currentIndex: root.currentTab === 3 ? 3 : root.currentTab
         onTabClicked: index => {
             root.currentTab = index
         }
@@ -343,7 +351,7 @@ PluginSettings {
 
             DButton {
                 text: "Browse Scenes"
-                width: (parent.width - Theme.spacingM * 2) / 3
+                width: (parent.width - Theme.spacingM * 3) / 4
                 onClicked: {
                     root.openSceneBrowse(root.selectedMonitor)
                 }
@@ -351,16 +359,23 @@ PluginSettings {
 
             DButton {
                 text: "Clear"
-                width: (parent.width - Theme.spacingM * 2) / 3
+                width: (parent.width - Theme.spacingM * 3) / 4
                 enabled: outputCard.currentScene() !== ""
                 onClicked: root.clearScene()
             }
 
             DButton {
                 text: "Properties"
-                width: (parent.width - Theme.spacingM * 2) / 3
+                width: (parent.width - Theme.spacingM * 3) / 4
                 enabled: outputCard.currentScene() !== ""
                 onClicked: root.openSceneProperties(outputCard.currentScene())
+            }
+
+            DButton {
+                text: "Overrides"
+                width: (parent.width - Theme.spacingM * 3) / 4
+                enabled: outputCard.currentScene() !== ""
+                onClicked: root.openSceneOverrides(outputCard.currentScene())
             }
         }
 
@@ -447,6 +462,7 @@ PluginSettings {
                         }
                     }
                     onPropertiesRequested: (sid) => root.openSceneProperties(sid)
+                    onOverridesRequested: (sid) => root.openSceneOverrides(sid)
                 }
             }
 
@@ -548,8 +564,9 @@ PluginSettings {
             interval: 500
             repeat: false
             onTriggered: {
-                saveValue("playlistIntervalMinutes", Math.round(intervalSlider.value))
-                syncActiveNamedPlaylistSettings(Math.round(intervalSlider.value), undefined)
+                var minutes = Math.round(intervalInput.currentValue)
+                saveValue("playlistIntervalMinutes", minutes)
+                syncActiveNamedPlaylistSettings(minutes, undefined)
             }
         }
 
@@ -561,7 +578,6 @@ PluginSettings {
 
             Row {
                 width: parent.width
-                height: 24
                 spacing: Theme.spacingM
 
                 StyledText {
@@ -571,34 +587,23 @@ PluginSettings {
                     anchors.verticalCenter: parent.verticalCenter
                 }
 
-                DSlider {
-                    id: intervalSlider
-                    width: parent.width - 180 - Theme.spacingM - intervalValueText.width - Theme.spacingM
+                SliderInput {
+                    id: intervalInput
+                    width: parent.width - 180 - Theme.spacingM
                     minimum: 0
                     maximum: 120
-                    showValue: false
+                    unit: "min"
                     anchors.verticalCenter: parent.verticalCenter
 
                     Binding {
-                        target: intervalSlider
+                        target: intervalInput
                         property: "value"
                         value: loadValue("playlistIntervalMinutes", 5)
                     }
 
-                    onSliderValueChanged: (newValue) => {
+                    onValueEdited: (newValue) => {
                         intervalDebounceTimer.restart()
                     }
-                }
-
-                StyledText {
-                    id: intervalValueText
-                    text: {
-                        var v = Math.round(intervalSlider.value)
-                        return v === 0 ? "manual" : (v + " min")
-                    }
-                    font.pixelSize: Theme.fontSizeSmall
-                    width: 60
-                    anchors.verticalCenter: parent.verticalCenter
                 }
             }
             StyledText {
@@ -612,6 +617,10 @@ PluginSettings {
 
         RenderSettingsCard {
             width: parent.width
+            heading: root.editingDefaults ? "Default Flags" : "Monitor & Span Overrides"
+            subheading: root.editingDefaults
+                ? "Applied to every wallpaper. Per-monitor and per-wallpaper overrides take precedence."
+                : "Overrides Default Flags for this monitor/span. Per-wallpaper overrides take precedence."
             getOutputSetting: root.getOutputSetting
             saveOutputSetting: root.saveOutputSetting
             settingsSceneId: root.settingsSceneId
@@ -763,7 +772,7 @@ PluginSettings {
         interval: 500
         repeat: false
         onTriggered: {
-            saveOutputSetting("screenshotDelay", Math.round(screenshotDelaySlider.value))
+            saveOutputSetting("screenshotDelay", Math.round(screenshotDelayInput.currentValue))
         }
     }
 
@@ -774,7 +783,6 @@ PluginSettings {
 
         Row {
             width: parent.width
-            height: 24
             spacing: Theme.spacingM
 
             StyledText {
@@ -784,31 +792,23 @@ PluginSettings {
                 anchors.verticalCenter: parent.verticalCenter
             }
 
-            DSlider {
-                id: screenshotDelaySlider
-                width: parent.width - 180 - Theme.spacingM - screenshotDelayValueText.width - Theme.spacingM
+            SliderInput {
+                id: screenshotDelayInput
+                width: parent.width - 180 - Theme.spacingM
                 minimum: 5
                 maximum: 150
-                showValue: false
+                unit: "frames"
                 anchors.verticalCenter: parent.verticalCenter
 
                 Binding {
-                    target: screenshotDelaySlider
+                    target: screenshotDelayInput
                     property: "value"
                     value: getOutputSetting("screenshotDelay", 5)
                 }
 
-                onSliderValueChanged: (newValue) => {
+                onValueEdited: (newValue) => {
                     screenshotDelayDebounceTimer.restart()
                 }
-            }
-
-            StyledText {
-                id: screenshotDelayValueText
-                text: Math.round(screenshotDelaySlider.value) + " frames"
-                font.pixelSize: Theme.fontSizeSmall
-                width: 70
-                anchors.verticalCenter: parent.verticalCenter
             }
         }
         StyledText {
@@ -1094,6 +1094,15 @@ PluginSettings {
         propertiesModal.open()
     }
 
+    function openSceneOverrides(sceneId) {
+        if (!sceneId) return
+        overridesModal.sceneId = sceneId
+        overridesModal.baseOwner = (currentTab === 2 || (currentTab !== 3 && selectedMonitor !== "*"))
+            ? settingsOwner
+            : ""
+        overridesModal.open()
+    }
+
     function getSpanGroups() {
         var groups = loadValue("spanGroups", [])
         return Array.isArray(groups) ? groups : []
@@ -1260,22 +1269,105 @@ PluginSettings {
         return []
     }
 
+    function defaultsObject() {
+        var defaults = loadValue("defaultSettings", {})
+        return defaults && typeof defaults === "object" ? defaults : {}
+    }
+
     function getOutputSetting(key, defaultValue) {
         // read to make the binding depend on them (store change + active owner)
         settingsVersion
-        settingsOwner
+        var owner = settingsOwner
+        var defaults = defaultsObject()
+        if (owner === "__defaults__" || owner === "*") {
+            return defaults[key] !== undefined ? defaults[key] : defaultValue
+        }
         var all = loadValue("outputSettings", {})
-        var s = all[settingsOwner] || {}
-        return s[key] !== undefined ? s[key] : defaultValue
+        var override = all[owner] || {}
+        if (override[key] !== undefined) return override[key]
+        if (defaults[key] !== undefined) return defaults[key]
+        if (defaultValue !== undefined) return defaultValue
+        return Utils.builtinFlagDefault(key)
     }
 
     function saveOutputSetting(key, value) {
         var owner = settingsOwner
+        if (owner === "__defaults__" || owner === "*") {
+            var defaults = Object.assign({}, defaultsObject())
+            if (value === undefined) delete defaults[key]
+            else defaults[key] = value
+            saveValue("defaultSettings", defaults)
+            return
+        }
         if (!owner || owner === "span:") return
-        var all = loadValue("outputSettings", {})
-        if (!all[owner]) all[owner] = {}
-        all[owner][key] = value
+        var defaults = defaultsObject()
+        var all = Object.assign({}, loadValue("outputSettings", {}))
+        var current = Object.assign({}, all[owner] || {})
+        var inherited = defaults[key] !== undefined ? defaults[key] : Utils.builtinFlagDefault(key)
+        if (value === inherited) {
+            delete current[key]
+        } else {
+            current[key] = value
+        }
+        if (Object.keys(current).length === 0) delete all[owner]
+        else all[owner] = current
         saveValue("outputSettings", all)
+    }
+
+    function getEffectiveBaseSetting(owner, key, defaultValue) {
+        settingsVersion
+        var defaults = defaultsObject()
+        if (owner && owner !== "__defaults__" && owner !== "*") {
+            var all = loadValue("outputSettings", {})
+            var override = all[owner] || {}
+            if (override[key] !== undefined) return override[key]
+        }
+        return defaults[key] !== undefined ? defaults[key] : defaultValue
+    }
+
+    function getSceneOverrideValue(sceneId, owner, key, defaultValue) {
+        settingsVersion
+        var allSettings = loadValue("sceneSettings", {})
+        var entry = allSettings[sceneId] || {}
+        var overrides = entry.overrides || {}
+        if (overrides[key] !== undefined) return overrides[key]
+        return getEffectiveBaseSetting(owner, key, defaultValue)
+    }
+
+    function saveSceneOverride(sceneId, owner, key, value) {
+        if (!sceneId) return
+        var allSettings = Object.assign({}, loadValue("sceneSettings", {}))
+        var entry = Object.assign({}, allSettings[sceneId] || {})
+        var overrides = Object.assign({}, entry.overrides || {})
+        var inherited = getEffectiveBaseSetting(owner, key, undefined)
+        if (value === inherited) {
+            delete overrides[key]
+        } else {
+            overrides[key] = value
+        }
+        if (Object.keys(overrides).length === 0) delete entry.overrides
+        else entry.overrides = overrides
+        allSettings[sceneId] = entry
+        saveValue("sceneSettings", allSettings)
+    }
+
+    function clearSceneOverrides(sceneId) {
+        if (!sceneId) return
+        var allSettings = Object.assign({}, loadValue("sceneSettings", {}))
+        if (!allSettings[sceneId]) return
+        var entry = Object.assign({}, allSettings[sceneId])
+        delete entry.overrides
+        if (Object.keys(entry).length === 0) delete allSettings[sceneId]
+        else allSettings[sceneId] = entry
+        saveValue("sceneSettings", allSettings)
+    }
+
+    function sceneOverrideCount(sceneId) {
+        settingsVersion
+        if (!sceneId) return 0
+        var allSettings = loadValue("sceneSettings", {})
+        var entry = allSettings[sceneId] || {}
+        return Object.keys(entry.overrides || {}).length
     }
 
     // expand a leading ~ to the user's home directory; other paths returned unchanged
@@ -1351,6 +1443,11 @@ PluginSettings {
             id: propertiesModal
             pluginSettings: root
             backgroundsDir: root.resolvedBackgroundsDir
+        }
+
+        SceneOverridesModal {
+            id: overridesModal
+            pluginSettings: root
         }
     }
 }

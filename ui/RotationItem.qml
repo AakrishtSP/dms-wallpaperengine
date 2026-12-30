@@ -14,6 +14,7 @@ StyledRect {
 
     signal removeRequested(int index)
     signal propertiesRequested(string sceneId)
+    signal overridesRequested(string sceneId)
 
     width: parent.width - Theme.spacingM
     height: row.implicitHeight + Theme.spacingS * 2
@@ -41,7 +42,7 @@ StyledRect {
         StyledText {
             text: root.modelData
             font.pixelSize: Theme.fontSizeSmall
-            width: parent.width - 36 - Theme.spacingS - propertiesButton.width - Theme.spacingS - removeButton.width - Theme.spacingS
+            width: parent.width - 36 - Theme.spacingS - propertiesButton.width - Theme.spacingS - overridesButton.width - Theme.spacingS - removeButton.width - Theme.spacingS
             elide: Text.ElideRight
             anchors.verticalCenter: parent.verticalCenter
         }
@@ -50,6 +51,12 @@ StyledRect {
             id: propertiesButton
             text: "Properties"
             onClicked: root.propertiesRequested(root.modelData)
+        }
+
+        DButton {
+            id: overridesButton
+            text: "Overrides"
+            onClicked: root.overridesRequested(root.modelData)
         }
 
         DButton {

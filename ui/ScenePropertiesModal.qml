@@ -269,27 +269,25 @@ DModal {
                     width: 60
                 }
 
-                DSlider {
-                    width: parent.width - 60 - currentValueText.width - Theme.spacingM * 2
-                    minimum: propertyData.min || 0
-                    maximum: propertyData.max || 100
-                    value: currentValues[propertyData.name] !== undefined ?
-                           currentValues[propertyData.name] :
-                           (propertyData.value !== undefined ? propertyData.value : minimum)
-
-                    onSliderValueChanged: {
-                        setPropertyValue(propertyData.name, value)
-                    }
-                }
-
-                StyledText {
-                    id: currentValueText
-                    text: (currentValues[propertyData.name] !== undefined ?
-                          currentValues[propertyData.name] :
-                          propertyData.value || 0).toFixed(2)
-                    font.pixelSize: Theme.fontSizeSmall
-                    width: 60
+                SliderInput {
+                    id: propertyValueInput
+                    width: parent.width - 60 - Theme.spacingM
+                    minimum: propertyData.min !== undefined ? propertyData.min : 0
+                    maximum: propertyData.max !== undefined ? propertyData.max : 100
+                    decimals: 2
                     anchors.verticalCenter: parent.verticalCenter
+
+                    Binding {
+                        target: propertyValueInput
+                        property: "value"
+                        value: currentValues[propertyData.name] !== undefined
+                            ? currentValues[propertyData.name]
+                            : (propertyData.value !== undefined ? propertyData.value : minimum)
+                    }
+
+                    onValueEdited: (newValue) => {
+                        setPropertyValue(propertyData.name, newValue)
+                    }
                 }
             }
 

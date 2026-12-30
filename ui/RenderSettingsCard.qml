@@ -9,6 +9,8 @@ Column {
     property var getOutputSetting
     property var saveOutputSetting
     property string settingsSceneId: ""
+    property string heading: "Wallpaper Settings"
+    property string subheading: ""
     readonly property var hwdecOptions: [
         "Automatic",
         "AMD VAAPI (zero-copy)",
@@ -43,9 +45,18 @@ Column {
     spacing: Theme.spacingM
 
     StyledText {
-        text: "Wallpaper Settings"
+        text: root.heading
         font.pixelSize: Theme.fontSizeMedium
         font.weight: Font.Medium
+    }
+
+    StyledText {
+        visible: root.subheading !== ""
+        text: root.subheading
+        font.pixelSize: Theme.fontSizeSmall * 0.9
+        opacity: 0.6
+        width: parent.width
+        wrapMode: Text.Wrap
     }
 
     Column {
@@ -95,7 +106,7 @@ Column {
         interval: 500
         repeat: false
         onTriggered: {
-            saveOutputSetting("fps", Math.round(fpsSlider.value))
+            saveOutputSetting("fps", Math.round(fpsInput.currentValue))
         }
     }
 
@@ -106,7 +117,6 @@ Column {
         Row {
             id: fpsRow
             width: parent.width
-            height: 24
             spacing: Theme.spacingM
 
             StyledText {
@@ -116,31 +126,23 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
             }
 
-            DSlider {
-                id: fpsSlider
-                width: parent.width - 180 - Theme.spacingM - fpsValueText.width - Theme.spacingM
+            SliderInput {
+                id: fpsInput
+                width: parent.width - 180 - Theme.spacingM
                 minimum: 10
                 maximum: 240
-                showValue: false
+                unit: "fps"
                 anchors.verticalCenter: parent.verticalCenter
 
                 Binding {
-                    target: fpsSlider
+                    target: fpsInput
                     property: "value"
                     value: getOutputSetting("fps", 30)
                 }
 
-                onSliderValueChanged: (newValue) => {
+                onValueEdited: (newValue) => {
                     fpsDebounceTimer.restart()
                 }
-            }
-
-            StyledText {
-                id: fpsValueText
-                text: Math.round(fpsSlider.value)
-                font.pixelSize: Theme.fontSizeSmall
-                width: 40
-                anchors.verticalCenter: parent.verticalCenter
             }
         }
         StyledText {
@@ -239,7 +241,7 @@ Column {
         interval: 500
         repeat: false
         onTriggered: {
-            saveOutputSetting("volume", Math.round(volumeSlider.value))
+            saveOutputSetting("volume", Math.round(volumeInput.currentValue))
         }
     }
 
@@ -251,7 +253,6 @@ Column {
         Row {
             id: volumeRow
             width: parent.width
-            height: 24
             spacing: Theme.spacingM
 
             StyledText {
@@ -261,31 +262,23 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
             }
 
-            DSlider {
-                id: volumeSlider
-                width: parent.width - 180 - Theme.spacingM - volumeValueText.width - Theme.spacingM
+            SliderInput {
+                id: volumeInput
+                width: parent.width - 180 - Theme.spacingM
                 minimum: 0
                 maximum: 100
-                showValue: false
+                unit: "%"
                 anchors.verticalCenter: parent.verticalCenter
 
                 Binding {
-                    target: volumeSlider
+                    target: volumeInput
                     property: "value"
                     value: getOutputSetting("volume", 50)
                 }
 
-                onSliderValueChanged: (newValue) => {
+                onValueEdited: (newValue) => {
                     volumeDebounceTimer.restart()
                 }
-            }
-
-            StyledText {
-                id: volumeValueText
-                text: Math.round(volumeSlider.value)
-                font.pixelSize: Theme.fontSizeSmall
-                width: 40
-                anchors.verticalCenter: parent.verticalCenter
             }
         }
         StyledText {

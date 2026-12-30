@@ -27,6 +27,7 @@ PluginComponent {
     property var pickerScrollPositions: pluginData.pickerScrollPositions || ({})
     property var spanGroups: pluginData.spanGroups || []
     property var outputSettings: pluginData.outputSettings || {}
+    property var defaultSettings: pluginData.defaultSettings || {}
     property string activeType: pluginData.activeType || "scene"
     property bool generateStaticWallpaper: pluginData.generateStaticWallpaper || false
     property bool prevGenerateStaticWallpaper: false
@@ -128,8 +129,15 @@ PluginComponent {
     }
 
     function getOutputSettings(owner, sceneId) {
-        const merged = Object.assign({}, outputSettings[owner] || {})
-        merged.properties = (getSceneSettings(sceneId) || {}).properties || {}
+        // Precedence: built-in defaults < global Default Flags < per-monitor/span overrides
+        // < per-wallpaper overrides.
+        const merged = Object.assign({}, pluginData.defaultSettings || {})
+        Object.assign(merged, (outputSettings[owner] || {}))
+        const scene = getSceneSettings(sceneId) || {}
+        merged.properties = scene.properties || {}
+        if (scene.overrides && typeof scene.overrides === "object") {
+            Object.assign(merged, scene.overrides)
+        }
         return merged
     }
 
@@ -1124,6 +1132,7 @@ PluginComponent {
 
     Component.onCompleted: {
         prevGenerateStaticWallpaper = generateStaticWallpaper
+        Utils.migrateLegacySettings(store())
         ready = true
         console.info("LinuxWallpaperEngine: Plugin starting...")
         discoverSteamPath()
