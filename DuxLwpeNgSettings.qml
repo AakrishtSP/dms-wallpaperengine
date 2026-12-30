@@ -45,6 +45,13 @@ PluginSettings {
     // unique per component load (the settings root is loaded with a fresh cache-bust query)
     property string modalRevision: String(Date.now())
 
+    // BEGIN SceneLink (kept inline so plugin reloads pick it up)
+    function steamWorkshopUrl(sceneId) {
+        const id = String(sceneId || "").trim()
+        return /^\d+$/.test(id) ? "https://steamcommunity.com/sharedfiles/filedetails/?id=" + id : ""
+    }
+    // END SceneLink
+
     Connections {
         target: pluginService
         enabled: pluginService !== null
@@ -355,7 +362,7 @@ PluginSettings {
 
             DButton {
                 text: "Browse Scenes"
-                width: (parent.width - Theme.spacingM * 3) / 4
+                width: (parent.width - Theme.spacingM * 4) / 5
                 onClicked: {
                     root.openSceneBrowse(root.selectedMonitor)
                 }
@@ -363,23 +370,30 @@ PluginSettings {
 
             DButton {
                 text: "Clear"
-                width: (parent.width - Theme.spacingM * 3) / 4
+                width: (parent.width - Theme.spacingM * 4) / 5
                 enabled: outputCard.currentScene() !== ""
                 onClicked: root.clearScene()
             }
 
             DButton {
                 text: "Properties"
-                width: (parent.width - Theme.spacingM * 3) / 4
+                width: (parent.width - Theme.spacingM * 4) / 5
                 enabled: outputCard.currentScene() !== ""
                 onClicked: root.openSceneProperties(outputCard.currentScene())
             }
 
             DButton {
                 text: "Overrides"
-                width: (parent.width - Theme.spacingM * 3) / 4
+                width: (parent.width - Theme.spacingM * 4) / 5
                 enabled: outputCard.currentScene() !== ""
                 onClicked: root.openSceneOverrides(outputCard.currentScene())
+            }
+
+            DButton {
+                text: "Open in Browser"
+                width: (parent.width - Theme.spacingM * 4) / 5
+                enabled: steamWorkshopUrl(outputCard.currentScene()) !== ""
+                onClicked: root.openSceneInBrowser(outputCard.currentScene())
             }
         }
 
@@ -1113,6 +1127,11 @@ PluginSettings {
         if (!sceneId) return
         overridesModal.sceneId = sceneId
         overridesModal.open()
+    }
+
+    function openSceneInBrowser(sceneId) {
+        const url = steamWorkshopUrl(sceneId)
+        if (url !== "") Qt.openUrlExternally(url)
     }
 
     function getSpanGroups() {

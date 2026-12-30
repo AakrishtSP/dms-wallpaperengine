@@ -39,7 +39,7 @@ So if you have a scene configured and switch to the Span tab, the scene stops re
 
 The plugin also ships a standalone **dux-lwpe-ng Settings** window (`DuxLwpeNgSettingsWindow.qml`) that hosts the same page in its own floating window — open it with `dms ipc call dux-lwpe-ng toggleSettings` (or from the DankBar widget popout). It exposes the same wallpaper picker, **Defaults** tab, and per-wallpaper **Overrides**.
 
-The **Scene** tab shows a large preview of the current scene. The **Playlist** and **Span** tabs show a table of the rotation's scenes (thumbnail + scene id + Properties + Overrides + Remove), with Browse and an add-by-ID field below.
+The **Scene** tab shows a large preview of the current scene plus Browse Scenes, Clear, Properties, Overrides, and **Open in Browser** (opens the scene's Steam Workshop page) actions. The **Playlist** and **Span** tabs show a table of the rotation's scenes (thumbnail + scene id + Properties + Overrides + Remove), with Browse and an add-by-ID field below.
 
 ### DankBar widget
 The plugin registers a **dux-lwpe-ng** DankBar widget (`dankbar-widget`) — add it from DankBar's widget picker. The bar pill shows the current scene title, and clicking it opens a popout with Previous / Next / Random rotation controls, Browse Wallpapers, and Open Settings.

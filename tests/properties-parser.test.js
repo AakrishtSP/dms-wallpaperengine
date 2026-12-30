@@ -190,3 +190,20 @@ test('tiled-only pause flag is forwarded with pauseOnAnyWindow', () => {
     assert.ok(!off.includes('--fullscreen-pause-any-window'))
     assert.ok(!off.includes('--fullscreen-pause-tiled-only'))
 })
+
+test('steam workshop URLs are built only for numeric scene ids', () => {
+    for (const file of ['DuxLwpeNgSettings.qml', 'ui/WallpaperPickerModal.qml']) {
+        const qml = fs.readFileSync(path.join(__dirname, '..', file), 'utf8')
+        const start = qml.indexOf('// BEGIN SceneLink')
+        const end = qml.indexOf('// END SceneLink')
+        assert.ok(start !== -1 && end > start, `SceneLink markers missing from ${file}`)
+        const context = {}
+        vm.createContext(context)
+        vm.runInContext(qml.slice(start, end), context)
+        assert.equal(context.steamWorkshopUrl('3470764447'), 'https://steamcommunity.com/sharedfiles/filedetails/?id=3470764447')
+        assert.equal(context.steamWorkshopUrl(' 3470764447 '), 'https://steamcommunity.com/sharedfiles/filedetails/?id=3470764447')
+        assert.equal(context.steamWorkshopUrl('/home/asp/backgrounds/3470764447'), '')
+        assert.equal(context.steamWorkshopUrl(''), '')
+        assert.equal(context.steamWorkshopUrl(null), '')
+    }
+})

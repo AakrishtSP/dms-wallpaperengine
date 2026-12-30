@@ -48,6 +48,13 @@ DModal {
     // monitor dropdown) can hide the apply-to-all secondary action
     property bool showApplyToAll: true
 
+    // BEGIN SceneLink (kept inline so plugin reloads pick it up)
+    function steamWorkshopUrl(sceneId) {
+        const id = String(sceneId || "").trim()
+        return /^\d+$/.test(id) ? "https://steamcommunity.com/sharedfiles/filedetails/?id=" + id : ""
+    }
+    // END SceneLink
+
     // picker-local view state (never bound from the host)
     property string viewMode: "library" // "library" | "playlist" | "span"
     property string selectedSceneId: ""
@@ -1142,6 +1149,12 @@ DModal {
                                 root.sceneAddedToPlaylist(root.selectedSceneId, root.addTargetKey)
                             }
                         }
+                    }
+
+                    DButton {
+                        text: "Open in Browser"
+                        enabled: steamWorkshopUrl(root.selectedSceneId) !== ""
+                        onClicked: Qt.openUrlExternally(steamWorkshopUrl(root.selectedSceneId))
                     }
 
                     DButton {
