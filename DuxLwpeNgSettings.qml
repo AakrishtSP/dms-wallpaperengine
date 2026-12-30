@@ -354,15 +354,18 @@ PluginSettings {
             }
         }
 
-        Row {
+        Flow {
+            id: sceneActionFlow
+            readonly property int columns: Math.max(1, Math.min(3, Math.floor((width + Theme.spacingS) / (190 + Theme.spacingS))))
+            readonly property real buttonWidth: (width - spacing * (columns - 1)) / columns
             width: parent.width
-            spacing: Theme.spacingM
+            spacing: Theme.spacingS
             visible: root.currentTab === 0
             height: visible ? implicitHeight : 0
 
             DButton {
                 text: "Browse Scenes"
-                width: (parent.width - Theme.spacingM * 4) / 5
+                width: sceneActionFlow.buttonWidth
                 onClicked: {
                     root.openSceneBrowse(root.selectedMonitor)
                 }
@@ -370,28 +373,28 @@ PluginSettings {
 
             DButton {
                 text: "Clear"
-                width: (parent.width - Theme.spacingM * 4) / 5
+                width: sceneActionFlow.buttonWidth
                 enabled: outputCard.currentScene() !== ""
                 onClicked: root.clearScene()
             }
 
             DButton {
                 text: "Properties"
-                width: (parent.width - Theme.spacingM * 4) / 5
+                width: sceneActionFlow.buttonWidth
                 enabled: outputCard.currentScene() !== ""
                 onClicked: root.openSceneProperties(outputCard.currentScene())
             }
 
             DButton {
                 text: "Overrides"
-                width: (parent.width - Theme.spacingM * 4) / 5
+                width: sceneActionFlow.buttonWidth
                 enabled: outputCard.currentScene() !== ""
                 onClicked: root.openSceneOverrides(outputCard.currentScene())
             }
 
             DButton {
                 text: "Open in Browser"
-                width: (parent.width - Theme.spacingM * 4) / 5
+                width: sceneActionFlow.buttonWidth
                 enabled: steamWorkshopUrl(outputCard.currentScene()) !== ""
                 onClicked: root.openSceneInBrowser(outputCard.currentScene())
             }

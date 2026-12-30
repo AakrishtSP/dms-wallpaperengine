@@ -161,6 +161,11 @@ DModal {
         return isFinite(value) ? value : null
     }
 
+    // Repeater hands nested arrays back as QVariantList, which DDropdown's Array.isArray checks reject.
+    function toJsArray(list) {
+        return Array.prototype.slice.call(list || [])
+    }
+
     function parseProperties(output) {
         var lines = String(output || "").replace(/\r/g, "").split("\n")
         var parsedProperties = []
@@ -661,7 +666,7 @@ DModal {
 
                 DDropdown {
                     width: parent.width - 60 - Theme.spacingM
-                    options: propertyData.options || []
+                    options: root.toJsArray(propertyData.options)
                     currentValue: currentValues[propertyData.name] !== undefined ?
                                  currentValues[propertyData.name] :
                                  (propertyData.value || (propertyData.options && propertyData.options[0]) || "")

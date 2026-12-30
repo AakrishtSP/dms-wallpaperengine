@@ -114,13 +114,14 @@ DFloatingWindow {
         anchors.margins: Theme.spacingL
         anchors.topMargin: Theme.spacingM
         contentWidth: width
-        contentHeight: (settingsLoader.item ? settingsLoader.item.implicitHeight : 0) + Theme.spacingL
+        contentHeight: settingsLoader.item ? settingsLoader.item.implicitHeight : 0
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
         ScrollBar.vertical: ScrollBar {
             id: settingsScroll
             policy: ScrollBar.AsNeeded
+            visible: settingsFlick.contentHeight > settingsFlick.height
             width: 10
             padding: 2
             contentItem: Rectangle {

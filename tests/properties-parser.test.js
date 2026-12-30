@@ -207,3 +207,11 @@ test('steam workshop URLs are built only for numeric scene ids', () => {
         assert.equal(context.steamWorkshopUrl(null), '')
     }
 })
+
+test('combo options are converted to a real JS array for DDropdown', () => {
+    const { toJsArray } = loadParser()
+    const converted = toJsArray({ 0: '1', 1: '2', length: 2 })
+    assert.ok(Array.isArray(converted))
+    assert.deepEqual(Array.from(converted), ['1', '2'])
+    assert.deepEqual(Array.from(toJsArray(null)), [])
+})
