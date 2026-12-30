@@ -80,6 +80,12 @@ PluginSettings {
         return loadValue("backgroundsDir", "")
     }
 
+    readonly property string defaultWallpaperDir: {
+        var dataHome = StandardPaths.writableLocation(StandardPaths.GenericDataLocation).toString()
+        if (dataHome.indexOf("file://") === 0) dataHome = dataHome.substring(7)
+        return dataHome.replace(/\/+$/, "") + "/dux-lwpe-ng/wallpapers"
+    }
+
     Component.onCompleted: {
         if (pluginService) {
             Utils.migrateLegacySettings({
@@ -952,6 +958,53 @@ PluginSettings {
         }
         StyledText {
             text: "Folder of local wallpaper scenes to list in Browse and launch by full path (sidesteps Steam Workshop discovery)"
+            font.pixelSize: Theme.fontSizeSmall * 0.9
+            opacity: 0.5
+            width: parent.width
+            wrapMode: Text.Wrap
+        }
+    }
+
+    Column {
+        width: parent.width
+        spacing: 2
+
+        Row {
+            width: parent.width
+            spacing: Theme.spacingM
+
+            StyledText {
+                text: "Wallpaper Folder"
+                font.pixelSize: Theme.fontSizeSmall
+                width: 180
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            DTextField {
+                id: wallpaperDirField
+                width: parent.width - 180 - Theme.spacingM - wallpaperDirApplyButton.width - Theme.spacingM
+                placeholderText: "Default: " + root.defaultWallpaperDir
+                text: {
+                    root.settingsVersion
+                    return root.loadValue("wallpaperDir", "")
+                }
+            }
+
+            DButton {
+                id: wallpaperDirApplyButton
+                text: "Apply"
+                enabled: {
+                    root.settingsVersion
+                    return wallpaperDirField.text.trim() !== root.loadValue("wallpaperDir", "")
+                }
+                onClicked: {
+                    const value = wallpaperDirField.text.trim()
+                    root.saveValue("wallpaperDir", value === "" ? "" : root.expandPath(value))
+                }
+            }
+        }
+        StyledText {
+            text: "Folder where generated wallpapers and DMS screenshots are stored. Leave empty for the default: " + root.defaultWallpaperDir
             font.pixelSize: Theme.fontSizeSmall * 0.9
             opacity: 0.5
             width: parent.width

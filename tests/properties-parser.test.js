@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
+const os = require('node:os')
 const path = require('node:path')
+const { execFileSync } = require('node:child_process')
 const test = require('node:test')
 const vm = require('node:vm')
 
@@ -214,4 +216,57 @@ test('combo options are converted to a real JS array for DDropdown', () => {
     assert.ok(Array.isArray(converted))
     assert.deepEqual(Array.from(converted), ['1', '2'])
     assert.deepEqual(Array.from(toJsArray(null)), [])
+})
+
+function loadFolderHelpers() {
+    const qml = fs.readFileSync(path.join(__dirname, '..', 'DuxLwpeNgPlugin.qml'), 'utf8')
+    const start = qml.indexOf('// BEGIN WallpaperFolderHelpers')
+    const end = qml.indexOf('// END WallpaperFolderHelpers')
+    assert.ok(start !== -1 && end > start, 'WallpaperFolderHelpers markers missing')
+    const context = {}
+    vm.createContext(context)
+    vm.runInContext(qml.slice(start, end), context)
+    const literal = qml.match(/readonly property string folderMigrationScript: ('(?:[^'\\]|\\.)*')/)
+    assert.ok(literal, 'folderMigrationScript missing')
+    context.migrationScript = vm.runInNewContext(literal[1])
+    return context
+}
+
+test('wallpaper folder defaults to .local/share and rewrites DMS references', () => {
+    const h = loadFolderHelpers()
+    const oldDir = '/home/asp/.cache/DankMaterialShell/we_screenshots'
+    const newDir = h.wallpaperFolderDefault('file:///home/asp/.local/share')
+    assert.equal(newDir, '/home/asp/.local/share/dux-lwpe-ng/wallpapers')
+    assert.equal(h.wallpaperFolderLegacy('/home/asp/.cache'), oldDir)
+
+    const folders = h.rewriteManagedFolders([
+        { path: oldDir, recursive: true, hidden: false, appearance: '' },
+        { path: '/pics', recursive: true, hidden: false, appearance: 'dark' }
+    ], oldDir, newDir)
+    assert.deepEqual(JSON.parse(JSON.stringify(folders)), [
+        { path: '/pics', recursive: true, hidden: false, appearance: 'dark' },
+        { path: newDir, recursive: false, hidden: false, appearance: '' }
+    ])
+    assert.deepEqual(JSON.parse(JSON.stringify(h.rewriteManagedSelection([oldDir, '/pics'], oldDir, newDir))), [newDir, '/pics'])
+    assert.deepEqual(JSON.parse(JSON.stringify(h.rewriteManagedSelection([], oldDir, newDir))), [])
+    assert.equal(h.replaceManagedPath(oldDir + '/3533908186.jpg', oldDir, newDir), newDir + '/3533908186.jpg')
+    assert.equal(h.replaceManagedPath('/pics/other.jpg', oldDir, newDir), '/pics/other.jpg')
+})
+
+test('folder migration script copies files and removes only the legacy folder', () => {
+    const h = loadFolderHelpers()
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dux-lwpe-folder-'))
+    try {
+        const src = path.join(root, 'old')
+        const dst = path.join(root, 'new')
+        fs.mkdirSync(path.join(src, 'crops'), { recursive: true })
+        fs.writeFileSync(path.join(src, '1234.jpg'), 'wallpaper')
+        fs.writeFileSync(path.join(src, 'crops', 'crop.jpg'), 'crop')
+        execFileSync('bash', ['-c', h.migrationScript, 'bash', src, dst, '1'])
+        assert.equal(fs.readFileSync(path.join(dst, '1234.jpg'), 'utf8'), 'wallpaper')
+        assert.equal(fs.readFileSync(path.join(dst, 'crops', 'crop.jpg'), 'utf8'), 'crop')
+        assert.equal(fs.existsSync(src), false)
+    } finally {
+        fs.rmSync(root, { recursive: true, force: true })
+    }
 })

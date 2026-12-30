@@ -34,6 +34,7 @@ PluginComponent {
     property bool pauseOnBattery: pluginData.pauseOnBattery || false
     property string assetsDir: pluginData.assetsDir || ""
     property string backgroundsDir: pluginData.backgroundsDir || ""
+    property string wallpaperDir: pluginData.wallpaperDir || ""
 
     // Runtime-only state (not persisted, safe to assign imperatively)
     property var processes: ({})
@@ -55,6 +56,9 @@ PluginComponent {
     property bool paused: false
     property bool pickerOpen: false
     property var _settingsWindow: null
+    property string _activeManagedDir: ""
+    property bool folderMigrating: false
+    property var _pendingFolderMove: null
 
     readonly property var steamPaths: Utils.steamWorkshopCandidates(StandardPaths.writableLocation(StandardPaths.HomeLocation).toString())
     property string steamWorkshopPath: steamPaths[0]
@@ -146,6 +150,68 @@ PluginComponent {
         syncScenesWithData()
         scanManagedWallpapers()
     }
+
+    onWallpaperDirChanged: {
+        if (!ready) return
+        const newDir = root.screenshotDir()
+        const oldDir = root.folderMigrating ? managedFolderMigrateProcess.toDir : (root._activeManagedDir || newDir)
+        if (newDir === oldDir) return
+        root.startManagedFolderMigration(oldDir, newDir, root.isPluginOwnedFolder(oldDir))
+    }
+
+    // BEGIN WallpaperFolderHelpers
+    function wallpaperFolderDefault(dataHome) {
+        var base = String(dataHome || "")
+        if (base.indexOf("file://") === 0) base = base.substring(7)
+        return base.replace(/\/+$/, "") + "/dux-lwpe-ng/wallpapers"
+    }
+
+    function wallpaperFolderLegacy(cacheHome) {
+        var base = String(cacheHome || "")
+        if (base.indexOf("file://") === 0) base = base.substring(7)
+        return base.replace(/\/+$/, "") + "/DankMaterialShell/we_screenshots"
+    }
+
+    function rewriteManagedFolders(folders, oldDir, newDir) {
+        if (!newDir) return Array.isArray(folders) ? folders : []
+        var next = []
+        var hasNew = false
+        var list = Array.isArray(folders) ? folders : []
+        for (var i = 0; i < list.length; ++i) {
+            var folder = list[i]
+            if (!folder || !folder.path || folder.path === oldDir) continue
+            if (folder.path === newDir) {
+                if (hasNew) continue
+                next.push(Object.assign({}, folder, { recursive: false }))
+                hasNew = true
+            } else {
+                next.push(folder)
+            }
+        }
+        if (!hasNew) {
+            next.push({ path: newDir, recursive: false, hidden: false, appearance: "" })
+        }
+        return next
+    }
+
+    function rewriteManagedSelection(selection, oldDir, newDir) {
+        if (!newDir || !Array.isArray(selection)) return Array.isArray(selection) ? selection : []
+        var next = []
+        for (var i = 0; i < selection.length; ++i) {
+            var path = selection[i] === oldDir ? newDir : selection[i]
+            if (next.indexOf(path) < 0) next.push(path)
+        }
+        if (selection.length > 0 && next.indexOf(newDir) < 0) next.push(newDir)
+        return next
+    }
+
+    function replaceManagedPath(path, oldDir, newDir) {
+        if (!path || !oldDir || !newDir || oldDir === newDir) return path
+        var oldPrefix = oldDir.replace(/\/+$/, "") + "/"
+        var newPrefix = newDir.replace(/\/+$/, "") + "/"
+        return String(path).indexOf(oldPrefix) === 0 ? newPrefix + String(path).substring(oldPrefix.length) : path
+    }
+    // END WallpaperFolderHelpers
 
     function getSceneSettings(sceneId) {
         const allSettings = pluginData.sceneSettings || {}
@@ -392,7 +458,7 @@ PluginComponent {
     }
 
     function scanManagedWallpapers() {
-        if (!root.ready) return
+        if (!root.ready || root.folderMigrating) return
         if (root.managedScanning) {
             root.managedScanPending = true
             return
@@ -401,9 +467,64 @@ PluginComponent {
         if (!source) return
         root.managedScanning = true
         managedScanProcess.source = source
+        managedScanProcess.dir = root.screenshotDir()
         managedScanProcess.output = ""
-        managedScanProcess.command = ["bash", "-c", Utils.syncWallpapersScript, "bash", source, root.screenshotDir()]
+        managedScanProcess.command = ["bash", "-c", Utils.syncWallpapersScript, "bash", source, managedScanProcess.dir]
         managedScanProcess.running = true
+    }
+
+    readonly property string folderMigrationScript: 'set -e\nsrc="$1"; dst="$2"; remove_old="$3"\nmkdir -p -- "$dst"\nif [ -d "$src" ] && [ "$src" != "$dst" ]; then\n  cp -a -n -- "$src"/. "$dst"/\n  if [ "$remove_old" = "1" ]; then rm -rf -- "$src"; fi\nfi'
+
+    function isPluginOwnedFolder(dir) {
+        if (!dir) return false
+        return dir === root.legacyScreenshotDir() || dir === root.defaultScreenshotDir()
+    }
+
+    function startManagedFolderMigration(fromDir, toDir, removeOld) {
+        if (!fromDir || !toDir) {
+            root.scanManagedWallpapers()
+            return
+        }
+        if (fromDir === toDir) {
+            root._activeManagedDir = toDir
+            root.folderMigrating = false
+            root.scanManagedWallpapers()
+            return
+        }
+        if (root.folderMigrating) {
+            root._pendingFolderMove = { fromDir: fromDir, toDir: toDir, removeOld: removeOld }
+            return
+        }
+        root.folderMigrating = true
+        root.staticSignatures = ({})
+        managedFolderMigrateProcess.fromDir = fromDir
+        managedFolderMigrateProcess.toDir = toDir
+        managedFolderMigrateProcess.removeOld = removeOld
+        managedFolderMigrateProcess.command = [
+            "bash", "-c", root.folderMigrationScript, "bash",
+            fromDir, toDir, removeOld ? "1" : "0"
+        ]
+        managedFolderMigrateProcess.running = true
+    }
+
+    function applyManagedFolderMove(oldDir, newDir) {
+        if (typeof SessionData === "undefined" || !oldDir || !newDir || oldDir === newDir) return
+        root.dmsSyncSuppressed++
+        try {
+            SessionData.set("wallpaperFolders", rewriteManagedFolders(SessionData.wallpaperFolders, oldDir, newDir))
+            SessionData.set("wallpaperFolderSelection", rewriteManagedSelection(SessionData.wallpaperFolderSelection, oldDir, newDir))
+            const globalPath = replaceManagedPath(SessionData.wallpaperPath, oldDir, newDir)
+            if (globalPath && globalPath !== SessionData.wallpaperPath) root.setDmsGlobalWallpaper(globalPath)
+            if (SessionData.perMonitorWallpaper) {
+                for (const m of root.connectedMonitors()) {
+                    const oldPath = SessionData.getMonitorWallpaper(m)
+                    const newPath = replaceManagedPath(oldPath, oldDir, newDir)
+                    if (newPath && newPath !== oldPath) root.setDmsMonitorWallpaper(m, newPath, false)
+                }
+            }
+        } finally {
+            root.dmsSyncSuppressed--
+        }
     }
 
     function applyManagedScan(text) {
@@ -1076,6 +1197,7 @@ PluginComponent {
 
     function applyStaticScreenshot(output, screenshotPath, sceneId) {
         if (!root.outputStillCurrent(output, sceneId)) return
+        if (screenshotPath.indexOf(root.screenshotDir() + "/") !== 0) return
         if (output.kind === "span") {
             root.applySpanScreenshot(screenshotPath, output.monitors.slice(), sceneId)
             return
@@ -1086,10 +1208,20 @@ PluginComponent {
         }
     }
 
+    function defaultScreenshotDir() {
+        return wallpaperFolderDefault(StandardPaths.writableLocation(StandardPaths.GenericDataLocation).toString())
+    }
+
+    function legacyScreenshotDir() {
+        return wallpaperFolderLegacy(StandardPaths.writableLocation(StandardPaths.GenericCacheLocation).toString())
+    }
+
     function screenshotDir() {
-        const cacheHome = StandardPaths.writableLocation(StandardPaths.GenericCacheLocation).toString()
-        const baseDir = Paths.strip(cacheHome)
-        return baseDir + "/DankMaterialShell/we_screenshots"
+        const custom = String(root.wallpaperDir || "").trim()
+        if (custom === "") return root.defaultScreenshotDir()
+        var dir = custom
+        if (dir.indexOf("file://") === 0) dir = dir.substring(7)
+        return dir.replace(/\/+$/, "")
     }
 
     function screenshotCaptureWaitMs(sceneSettings) {
@@ -1592,6 +1724,7 @@ PluginComponent {
                 } else {
                     for (const m of monitors) {
                         if (!root.ready || root.sceneForMonitorDms(m) !== sceneId) continue
+                        if (screenshotPath.indexOf(root.screenshotDir() + "/") !== 0) continue
                         console.info("dux-lwpe-ng: Set wp on", m, "to", screenshotPath)
                         root.setDmsMonitorWallpaper(m, screenshotPath, true)
                     }
@@ -1610,8 +1743,15 @@ PluginComponent {
         Utils.ensureNamedPlaylists(store())
         magickProbe.command = ["sh", "-c", "command -v magick >/dev/null 2>&1"]
         magickProbe.running = true
-        syncScenesWithData()
-        scanManagedWallpapers()
+        const currentDir = root.screenshotDir()
+        root._activeManagedDir = currentDir
+        const legacyDir = root.legacyScreenshotDir()
+        if (String(root.wallpaperDir || "").trim() === "" && legacyDir !== currentDir) {
+            root.startManagedFolderMigration(legacyDir, currentDir, true)
+        } else {
+            root.scanManagedWallpapers()
+            root.syncScenesWithData()
+        }
         // the dash tab is a separate object; it reaches the daemon through this
         pluginService?.setGlobalVar(pluginId, "daemon", root)
     }
@@ -1624,6 +1764,7 @@ PluginComponent {
     Process {
         id: managedScanProcess
         property string source: ""
+        property string dir: ""
         property string output: ""
 
         stdout: SplitParser {
@@ -1635,13 +1776,50 @@ PluginComponent {
         onExited: (code) => {
             const text = managedScanProcess.output
             const validSource = managedScanProcess.source === (root.backgroundsDir || root.steamWorkshopPath)
+            const validDir = managedScanProcess.dir === root.screenshotDir()
             managedScanProcess.output = ""
             root.managedScanning = false
-            if (code === 0 && validSource) root.applyManagedScan(text)
-            if (root.managedScanPending) {
+            if (code === 0 && validSource && validDir) root.applyManagedScan(text)
+            if (root.managedScanPending || (!validDir && root.ready)) {
                 root.managedScanPending = false
                 root.scanManagedWallpapers()
             }
+        }
+    }
+
+    Process {
+        id: managedFolderMigrateProcess
+        property string fromDir: ""
+        property string toDir: ""
+        property bool removeOld: false
+
+        onExited: (code) => {
+            const fromDir = managedFolderMigrateProcess.fromDir
+            const toDir = managedFolderMigrateProcess.toDir
+            if (code === 0) {
+                root.applyManagedFolderMove(fromDir, toDir)
+            } else {
+                console.warn("dux-lwpe-ng: Failed to migrate wallpaper folder", fromDir, "to", toDir)
+            }
+            root._activeManagedDir = toDir
+            const next = root._pendingFolderMove
+            root._pendingFolderMove = null
+            if (next) {
+                Qt.callLater(() => {
+                    managedFolderMigrateProcess.fromDir = next.fromDir
+                    managedFolderMigrateProcess.toDir = next.toDir
+                    managedFolderMigrateProcess.removeOld = next.removeOld
+                    managedFolderMigrateProcess.command = [
+                        "bash", "-c", root.folderMigrationScript, "bash",
+                        next.fromDir, next.toDir, next.removeOld ? "1" : "0"
+                    ]
+                    managedFolderMigrateProcess.running = true
+                })
+                return
+            }
+            root.folderMigrating = false
+            root.scanManagedWallpapers()
+            root.syncScenesWithData()
         }
     }
 
