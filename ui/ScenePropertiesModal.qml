@@ -14,6 +14,7 @@ DModal {
 
     property string sceneId: ""
     property string backgroundsDir: ""
+    property string engineCommand: "lwpe"
     property var properties: []
     property var currentValues: ({})
     property var pluginSettings: null
@@ -862,7 +863,7 @@ DModal {
     }
 
     function loadProperties() {
-        propertiesLoader.command = ["linux-wallpaperengine", Utils.resolveBgArg(sceneId, backgroundsDir), "--list-properties"]
+        propertiesLoader.command = [engineCommand || "lwpe", Utils.resolveBgArg(sceneId, backgroundsDir), "--list-properties"]
         propertiesLoader.running = true
     }
 

@@ -54,6 +54,8 @@ PluginComponent {
     property int dmsSyncSuppressed: 0
     property bool ready: false
     property bool haveMagick: false
+    property string engineCommand: "lwpe"
+    property bool useLwpectl: true
     property bool engineSupportsControl: false
     property bool paused: false
     property bool pickerOpen: false
@@ -302,8 +304,30 @@ PluginComponent {
     }
     // END LiveSettings
 
+    // BEGIN EngineProbe
+    function parseEngineProbe(output) {
+        const result = { engineCommand: "linux-wallpaperengine", useLwpectl: false, supportsControl: false }
+        const lines = String(output || "").split("\n")
+        for (const line of lines) {
+            const text = line.trim()
+            if (text === "ENGINE=lwpe" || text === "ENGINE=linux-wallpaperengine")
+                result.engineCommand = text.slice(7)
+            else if (text === "CTL=1")
+                result.useLwpectl = true
+            else if (text === "CONTROL=1")
+                result.supportsControl = true
+        }
+        return result
+    }
+    // END EngineProbe
+
+    function controlArguments(pid, subcommand, args) {
+        const prefix = root.useLwpectl ? ["lwpectl"] : [root.engineCommand, "ctl"]
+        return prefix.concat(["--pid", String(pid), subcommand]).concat(args)
+    }
+
     function buildCommandArgs(options) {
-        const args = CommandBuilder.buildCommandArgs(options)
+        const args = CommandBuilder.buildCommandArgs(Object.assign({}, options, { engineCommand: root.engineCommand }))
         if (root.engineSupportsControl && args.indexOf("--no-config") === -1) args.push("--no-config")
         const settings = options.settings || {}
         const addFlag = (flag, value) => {
@@ -1220,7 +1244,7 @@ PluginComponent {
                 } else if (!shouldPauseWallpaper && oldProc) {
                     const pid = oldProc.processId
                     if (pid !== undefined && pid > 0) {
-                        Quickshell.execDetached(["linux-wallpaperengine", "ctl", "--pid", String(pid), "set"].concat(livePatch.args))
+                        Quickshell.execDetached(root.controlArguments(pid, "set", livePatch.args))
                         root.launchSettings[o.key] = settings
                     } else {
                         launchOutput(o, sceneId, forceNoAudio)
@@ -1867,7 +1891,6 @@ PluginComponent {
         magickProbe.command = ["sh", "-c", "command -v magick >/dev/null 2>&1"]
         magickProbe.running = true
         engineProbe.output = ""
-        engineProbe.command = ["linux-wallpaperengine", "--help"]
         engineProbe.running = true
         const currentDir = root.screenshotDir()
         root._activeManagedDir = currentDir
@@ -1891,6 +1914,9 @@ PluginComponent {
         id: engineProbe
         property string output: ""
 
+        // Prefer the lwpe command; fall back to the legacy command name if it is the only one present.
+        command: ["sh", "-c", 'eng=""; if command -v lwpe >/dev/null 2>&1; then eng=lwpe; elif command -v linux-wallpaperengine >/dev/null 2>&1; then eng=linux-wallpaperengine; else eng=linux-wallpaperengine; fi; printf "ENGINE=%s\\n" "$eng"; if command -v lwpectl >/dev/null 2>&1; then printf "CTL=1\\n"; else printf "CTL=0\\n"; fi; if "$eng" --help 2>&1 | grep -q -- "--control-socket"; then printf "CONTROL=1\\n"; else printf "CONTROL=0\\n"; fi']
+
         stdout: SplitParser {
             onRead: (data) => {
                 engineProbe.output += data + "\n"
@@ -1898,7 +1924,10 @@ PluginComponent {
         }
 
         onExited: (code) => {
-            root.engineSupportsControl = code === 0 && engineProbe.output.indexOf("--control-socket") !== -1
+            const info = root.parseEngineProbe(engineProbe.output)
+            root.engineCommand = info.engineCommand
+            root.useLwpectl = info.useLwpectl
+            root.engineSupportsControl = info.supportsControl
             root.ready = true
             root.scanManagedWallpapers()
             if (!root.folderMigrating) root.syncScenesWithData()

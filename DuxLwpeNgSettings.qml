@@ -1040,7 +1040,7 @@ PluginSettings {
     }
 
         StyledText {
-            text: "This plugin uses linux-wallpaperengine to run animated Wallpaper Engine wallpapers."
+            text: "This plugin uses lwpe-ng and lwpectl to run animated Wallpaper Engine wallpapers."
             font.pixelSize: Theme.fontSizeSmall
             opacity: 0.7
             wrapMode: Text.Wrap
@@ -1534,6 +1534,10 @@ PluginSettings {
                 if (!item) return
                 item.pluginSettings = root
                 item.backgroundsDir = Qt.binding(function () { return root.resolvedBackgroundsDir })
+                item.engineCommand = Qt.binding(function () {
+                    const daemon = pluginService ? pluginService.getGlobalVar(pluginId, "daemon", null) : null
+                    return daemon && daemon.engineCommand ? daemon.engineCommand : "lwpe"
+                })
             }
         }
 

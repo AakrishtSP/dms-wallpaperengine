@@ -1,13 +1,13 @@
 # dux-lwpe-ng
 
-A [DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShell) plugin for [linux-wallpaperengine](https://github.com/Almamu/linux-wallpaperengine), with extra integration for [lwpe-ng](https://github.com/AakrishtSP/lwpe-ng).
+A [DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShell) plugin for [lwpe-ng](https://github.com/AakrishtSP/lwpe-ng), the Wayland-first fork of linux-wallpaperengine.
 
 ![dux-lwpe-ng Screenshot](screenshot.png)
 
 ## Installation
 
 ### Pre-requisites
-1. Install [linux-wallpaperengine](https://github.com/Almamu/linux-wallpaperengine), or the `lwpe-ng-git` package from the AUR for the lower-latency iGPU fork used by the extra options below. The plugin still invokes the standard `linux-wallpaperengine` command (lwpe-ng provides that alias alongside `lwpe` and `lwpe-ng`).
+1. Install lwpe-ng (for example the `lwpe-ng-git` package from the AUR). The plugin prefers the `lwpe` command and `lwpectl` control client; if `lwpe` is not in `PATH` it falls back to the legacy `linux-wallpaperengine` command name (and `lwpectl` falls back to `<engine> ctl`).
 
 ### From Plugin Registry (Recommended)
 1. Open DMS Settings
@@ -82,9 +82,9 @@ When `*` is in playlist mode, all monitors inheriting it show the **same** wallp
 ### Span groups (`--screen-span`)
 The **Span** tab lets you stretch a single wallpaper across multiple monitors (e.g. a 5120x1440 wallpaper across two 2560x1440 panels). Use the Groups dropdown to add/select a group, toggle its monitors, and pick a scene or rotation.
 
-The plugin launches one `linux-wallpaperengine` process with `--screen-span m1,m2,... --bg <id>`; the engine uses `xdg-output` for correct per-monitor positioning. Render settings come from Default Flags plus the active scene's per-wallpaper overrides.
+The plugin launches one lwpe-ng process with `--screen-span m1,m2,... --bg <id>`; the engine uses `xdg-output` for correct per-monitor positioning. Render settings come from Default Flags plus the active scene's per-wallpaper overrides.
 
-Requires a `linux-wallpaperengine` build that includes the `--screen-span` feature (upstream PR #557, merged).
+Requires lwpe-ng with `--screen-span` support (included in lwpe-ng; the upstream feature was PR #557).
 
 ### Background layer (`--layer background`)
 The engine always runs on the wlr-layer-shell **background** layer. DMS desktop widgets render on the `bottom` layer, and same-layer stacking is decided by surface map order — a wallpaper (re)spawned on the engine-default `bottom` layer would land *on top of* the widgets after every screen or scene change (workaround: toggling widgets off/on to remap them). `background` stacks strictly below `bottom` per the layer-shell protocol, so desktop widgets always stay on top no matter how often processes respawn. Normal windows are unaffected (both layers sit below them).
@@ -98,29 +98,29 @@ layer-rule {
 }
 ```
 
-Requires a `linux-wallpaperengine` build with the `--layer` flag (upstream PR #585, merged) — on every compositor, not just niri.
+Requires lwpe-ng (the Wayland layer-shell namespace remains `linux-wallpaperengine`); the `--layer` flag works on every supported compositor, not just niri.
 
 ### lwpe-ng integration
-When the plugin's `linux-wallpaperengine` resolves to lwpe-ng, these options map directly to its newer flags:
+The plugin targets lwpe-ng and lwpectl; these options map directly to its flags and runtime control:
 
-- **Hardware decoder:** `Automatic` is recommended and lwpe-ng picks zero-copy VAAPI on AMD GPUs/iGPUs automatically. You can also explicitly choose `AMD VAAPI (zero-copy)` (`--hwdec vaapi`), `AMD VAAPI (copy-back)` (`--hwdec vaapi-copy`), `NVIDIA NVDEC (copy-back)` (`--hwdec nvdec-copy`), or `Software decoding` (`--hwdec no`). The explicit VAAPI choices require lwpe-ng; upstream may reject them.
+- **Hardware decoder:** `Automatic` is recommended and lwpe-ng picks zero-copy VAAPI on AMD GPUs/iGPUs automatically. You can also explicitly choose `AMD VAAPI (zero-copy)` (`--hwdec vaapi`), `AMD VAAPI (copy-back)` (`--hwdec vaapi-copy`), `NVIDIA NVDEC (copy-back)` (`--hwdec nvdec-copy`), or `Software decoding` (`--hwdec no`).
 - **Pause On Any Window:** sends `--fullscreen-pause-any-window` so the wallpaper pauses while any non-minimized window is focused (Hyprland/niri tile windows without making them fullscreen) and resumes on an empty workspace. **Pause Only Tiled Windows** (on by default) also sends `--fullscreen-pause-tiled-only`, so floating windows that are not fullscreen/maximized do not pause the wallpaper. This is separate from **No Fullscreen Pause** and **Pause Only Active**.
 - **Wallpaper Folder:** choose where generated screenshots/DMS wallpapers are stored in **Defaults → Custom Paths**; empty uses `~/.local/share/dux-lwpe-ng/wallpapers`.
-- **Visual Effects (lwpe-ng):** Default Flags and per-wallpaper Overrides include **Position X/Y**, **Flip X/Y**, **Playback Rate**, **Anti-aliasing (FXAA)**, **Image Filter** with **Filter Strength** (the 25 Wallpaper Engine LUT image filters such as Amber, Sunset, Color Boost), and color correction sliders for **Brightness**, **Contrast**, **Saturation**, and **Hue Shift**. Each maps to the corresponding `lwpe-ng` CLI flag; unchanged defaults emit no extra flags. With lwpe-ng these settings (plus FPS, volume, mouse/parallax) are sent live through the engine's runtime control socket (`linux-wallpaperengine ctl`), so changing them does not restart the wallpaper process. Scene, scaling, audio-mode, pause-mode, and decoder changes still relaunch that output. Playback rate applies to scene animations/particles/scripts and videos; web wallpapers are not time-scaled.
-- **Config file:** when lwpe-ng runtime control is available, the plugin launches each engine with `--no-config` and applies the effective Default Flags + per-wallpaper overrides explicitly, so a standalone `~/.config/lwpe-ng/lwpe.conf` never leaks into plugin-managed wallpapers.
+- **Visual Effects (lwpe-ng):** Default Flags and per-wallpaper Overrides include **Position X/Y**, **Flip X/Y**, **Playback Rate**, **Anti-aliasing (FXAA)**, **Image Filter** with **Filter Strength** (the 25 Wallpaper Engine LUT image filters such as Amber, Sunset, Color Boost), and color correction sliders for **Brightness**, **Contrast**, **Saturation**, and **Hue Shift**. Each maps to the corresponding `lwpe-ng` CLI flag; unchanged defaults emit no extra flags. With lwpe-ng these settings (plus FPS, volume, mouse/parallax) are sent live through the engine's runtime control socket (`lwpectl`), so changing them does not restart the wallpaper process. Scene, scaling, audio-mode, pause-mode, and decoder changes still relaunch that output. Playback rate applies to scene animations/particles/scripts and videos; web wallpapers are not time-scaled.
+- **Config file:** when lwpe-ng runtime control is available, the plugin launches each engine with `--no-config` and applies the effective Default Flags + per-wallpaper overrides explicitly, so a standalone `~/.config/lwpe-ng/lwpe.conf` never leaks into plugin-managed wallpapers. Scene properties (`--list-properties`) use the resolved `lwpe` command as well.
 - **FPS:** the slider goes up to 240, so 165 Hz and higher monitors can use their full refresh rate. With lwpe-ng the compositor frame callbacks still cap the real rate at the display refresh.
 - **Background layer:** the plugin always passes `--layer background`, and with lwpe-ng scenes render on the iGPU without waking a discrete NVIDIA GPU for video decode.
 
 ### Custom assets path (`--assets-dir`)
-By default linux-wallpaperengine auto-discovers the WallpaperEngine `assets` folder (shared textures/shaders). If your install lives elsewhere (non-standard Steam path, manual build), set **Assets Folder** under Custom Paths to point at it; the plugin passes it through as `--assets-dir`. Leave it empty for auto-discovery.
+By default lwpe-ng auto-discovers the WallpaperEngine `assets` folder (shared textures/shaders). If your install lives elsewhere (non-standard Steam path, manual build), set **Assets Folder** under Custom Paths to point at it; the plugin passes it through as `--assets-dir`. Leave it empty for auto-discovery.
 
 ### Custom backgrounds folder
-linux-wallpaperengine resolves a scene by workshop id only from the standard Steam workshop dirs. To use scenes stored elsewhere, set **Backgrounds Folder** under Custom Paths to a directory of scene folders (e.g. `~/backgrounds`). When set, it becomes the authoritative source: Browse lists scenes from it, and every scene id is resolved against it and passed to `--bg` as a path (`<folder>/<id>`), so Steam Workshop discovery is bypassed entirely. Clear the folder to go back to Steam Workshop ids. An invalid folder (or one missing a configured scene) makes that scene fail to load, as expected. Manually-entered ids follow the same resolution; absolute paths are always used as-is.
+lwpe-ng resolves a scene by workshop id only from the standard Steam workshop dirs. To use scenes stored elsewhere, set **Backgrounds Folder** under Custom Paths to a directory of scene folders (e.g. `~/backgrounds`). When set, it becomes the authoritative source: Browse lists scenes from it, and every scene id is resolved against it and passed to `--bg` as a path (`<folder>/<id>`), so Steam Workshop discovery is bypassed entirely. Clear the folder to go back to Steam Workshop ids. An invalid folder (or one missing a configured scene) makes that scene fail to load, as expected. Manually-entered ids follow the same resolution; absolute paths are always used as-is.
 
 ### DMS wallpaper integration
 The plugin owns and automatically registers a DMS wallpaper folder at `~/.local/share/dux-lwpe-ng/wallpapers` by default (recursive folders disabled). The folder can be changed under **Defaults → Custom Paths → Wallpaper Folder**; existing files and DMS registrations/wallpaper paths are moved to the new folder automatically. Installations upgrading from the old `~/.cache/DankMaterialShell/we_screenshots` location are migrated once on startup (old cache folder removed). The folder holds one image per installed scene, renamed to the scene id (`<sceneId>.jpg`), seeded from the scene's `preview.*` (and migrated from older `<output>-<sceneId>.jpg` captures). With **Generate Static Fallback** enabled, the live screenshot overwrites that scene's image and becomes the DMS background; span crops live in the `crops/` subfolder.
 
-Choosing a scene in DMS's wallpaper picker (per monitor, or the shared wallpaper) switches linux-wallpaperengine to that scene. The folder is reconciled against installed scenes every few seconds: newly subscribed scenes get an image, while deleted/unsubscribed scenes are removed from the folder, playlists and scene config, with active monitors falling back to a remaining scene. Don't put unrelated files in this folder — the plugin removes anything that does not match an installed scene.
+Choosing a scene in DMS's wallpaper picker (per monitor, or the shared wallpaper) switches lwpe-ng to that scene. The folder is reconciled against installed scenes every few seconds: newly subscribed scenes get an image, while deleted/unsubscribed scenes are removed from the folder, playlists and scene config, with active monitors falling back to a remaining scene. Don't put unrelated files in this folder — the plugin removes anything that does not match an installed scene.
 
 ### Power management and static fallback
 **Pause on Power Saver** / **Pause on Battery** pause wallpapers when the system is on power-saver or unplugged. By default running processes are suspended in place (`SIGSTOP`), keeping the last rendered frame on screen with no CPU use, and resumed with `SIGCONT`.
@@ -177,8 +177,7 @@ Mod+N { spawn "sh" "-c" "dms ipc call dux-lwpe-ng next"; }
 ```
 
 ## Troubleshooting
-- Span groups need a `linux-wallpaperengine` build with `--screen-span` support; check `linux-wallpaperengine --help`.
-- Explicit AMD VAAPI decoder choices need an lwpe-ng build; on upstream use `Automatic`, `NVIDIA NVDEC (copy-back)` or `Software decoding`.
+- Span groups need lwpe-ng with `--screen-span` support; check `lwpe --help` (or `linux-wallpaperengine --help` if using the fallback command name).
 - `--screen-span` requires Wayland `xdg-output-unstable-v1` support in the compositor for correct positioning.
 - Static fallback generation writes one screenshot per output in the background while the live wallpaper keeps running. For span groups a single wide image is captured and cropped per monitor (`crops/<sceneId>-<monitor>.jpg`, ordered by screen position, sized to each monitor's native resolution) using ImageMagick (`magick`). Requires `magick`/ImageMagick for span crops; without it the whole wide image is applied to each monitor instead.
 - The DMS wallpaper folder is reconciled every 5 seconds while the plugin is running; initial sync and scene-deletion cleanup happen on plugin startup. If the Steam workshop folder cannot be found the scene list is left untouched rather than cleared.

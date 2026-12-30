@@ -83,7 +83,7 @@ function resolveBgArg(sceneId, backgroundsDir) {
 
 // trailing "($| )" stops a prefix value (HDMI-1,HDMI-2) matching a longer one (…,HDMI-3)
 function pkillPattern(sig) {
-    return ".*linux-wallpaperengine.*--" + sig.flag + " " + escapeRegex(sig.value) + "($| )"
+    return "^([^ ]*/)?(linux-wallpaperengine|lwpe|lwpe-ng) .*--" + sig.flag + " " + escapeRegex(sig.value) + "($| )"
 }
 
 function deepEqual(a, b) {

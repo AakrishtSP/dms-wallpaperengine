@@ -409,12 +409,39 @@ test('live settings patch ignores explicit defaults that match built-ins', () =>
     assert.deepEqual(Array.from(patch.args), [])
 })
 
-test('plugin launches lwpe-ng without global config to keep per-scene settings authoritative', () => {
+test('plugin prefers lwpe and falls back to the old command name when unavailable', () => {
     const { buildCommandArgs } = loadScript('js/CommandBuilder.js')
     const base = {
         screenMode: 'root', screenValue: 'eDP-1', sceneId: '3470764447',
         settings: { silent: true, fps: 144 }
     }
-    assert.ok(!buildCommandArgs(base).includes('--no-config'))
+    const args = buildCommandArgs(base)
+    assert.equal(args[0], 'lwpe')
+    assert.ok(!args.includes('--no-config'))
     assert.ok(buildCommandArgs(Object.assign({}, base, { noConfig: true })).includes('--no-config'))
+    const fallback = buildCommandArgs(Object.assign({}, base, { engineCommand: 'linux-wallpaperengine' }))
+    assert.equal(fallback[0], 'linux-wallpaperengine')
+})
+
+function loadEngineProbe() {
+    const qml = fs.readFileSync(path.join(__dirname, '..', 'DuxLwpeNgPlugin.qml'), 'utf8')
+    const start = qml.indexOf('// BEGIN EngineProbe')
+    const end = qml.indexOf('// END EngineProbe')
+    assert.ok(start !== -1 && end > start, 'EngineProbe markers missing from DuxLwpeNgPlugin.qml')
+    const context = {}
+    vm.createContext(context)
+    vm.runInContext(qml.slice(start, end), context)
+    return context
+}
+
+test('engine probe prefers lwpe/lwpectl and accepts the legacy command fallback', () => {
+    const { parseEngineProbe } = loadEngineProbe()
+    const modern = parseEngineProbe('ENGINE=lwpe\nCTL=1\nCONTROL=1\n')
+    assert.deepEqual(JSON.parse(JSON.stringify(modern)), {
+        engineCommand: 'lwpe', useLwpectl: true, supportsControl: true
+    })
+    const legacy = parseEngineProbe('ENGINE=linux-wallpaperengine\nCTL=0\nCONTROL=0\n')
+    assert.deepEqual(JSON.parse(JSON.stringify(legacy)), {
+        engineCommand: 'linux-wallpaperengine', useLwpectl: false, supportsControl: false
+    })
 })

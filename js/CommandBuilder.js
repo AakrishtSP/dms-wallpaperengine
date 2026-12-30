@@ -1,5 +1,5 @@
 function buildCommandArgs(o) {
-    var args = ["linux-wallpaperengine"]
+    var args = [o.engineCommand || "lwpe"]
 
     if (o.assetsDir) {
         args.push("--assets-dir")
