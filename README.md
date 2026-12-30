@@ -31,7 +31,7 @@ The settings page has four tabs. **Scene**, **Playlist**, and **Span** select th
 - **Scene** — only per-monitor static scenes render (one per monitor; `*` is the default for unconfigured monitors).
 - **Playlist** — only per-monitor playlists render (rotating scenes, with shuffle/interval).
 - **Span** — only span groups render (one wallpaper stretched across multiple monitors, with its own scene or rotation + shuffle/interval).
-- **Defaults** — engine flags applied to every wallpaper; this tab never changes what is rendering.
+- **Defaults** — global engine flags, power management (pause on power saver/battery), static wallpaper generation, custom paths and About; this tab never changes what is rendering.
 
 So if you have a scene configured and switch to the Span tab, the scene stops rendering and only span groups render — switch back to Scene and it returns. Nothing is erased; the tab just selects which type is active. The active rendering tab is remembered, so reopening settings highlights the same tab. (To run a single scene under the Span tab, make a 1-monitor span group.)
 

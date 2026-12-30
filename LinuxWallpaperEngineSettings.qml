@@ -631,14 +631,21 @@ PluginSettings {
         }
     }
 
-    Rectangle {
+    // Global configuration belongs to the Defaults tab — keep Scene/Playlist/Span focused
+    // on choosing wallpapers, playlists and span groups.
+    Column {
+        visible: root.currentTab === 3
         width: parent.width
-        height: 1
-        color: Theme.outlineStrong
-    }
+        spacing: Theme.spacingM
 
-    StyledText {
-        text: "Power Management"
+        Rectangle {
+            width: parent.width
+            height: 1
+            color: Theme.outlineStrong
+        }
+
+        StyledText {
+            text: "Power Management"
         font.pixelSize: Theme.fontSizeMedium
         font.weight: Font.Medium
     }
@@ -946,12 +953,13 @@ PluginSettings {
         width: parent.width
     }
 
-    StyledText {
-        text: "This plugin uses linux-wallpaperengine to run animated Wallpaper Engine wallpapers."
-        font.pixelSize: Theme.fontSizeSmall
-        opacity: 0.7
-        wrapMode: Text.Wrap
-        width: parent.width
+        StyledText {
+            text: "This plugin uses linux-wallpaperengine to run animated Wallpaper Engine wallpapers."
+            font.pixelSize: Theme.fontSizeSmall
+            opacity: 0.7
+            wrapMode: Text.Wrap
+            width: parent.width
+        }
     }
 
     function getCurrentSceneId() {
