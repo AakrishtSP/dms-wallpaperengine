@@ -248,6 +248,8 @@ PluginComponent {
         const positionY = numberSetting(settings.positionY, 0)
         if (positionX !== 0) addFlag("--position-x", String(positionX / 100))
         if (positionY !== 0) addFlag("--position-y", String(positionY / 100))
+        if (settings.flipX && args.indexOf("--flip-x") === -1) args.push("--flip-x")
+        if (settings.flipY && args.indexOf("--flip-y") === -1) args.push("--flip-y")
         const playbackRate = numberSetting(settings.playbackRate, 100)
         if (playbackRate !== 100) addFlag("--playback-rate", String(playbackRate / 100))
         if (settings.antialias) addFlag("--antialias", "fxaa")

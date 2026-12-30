@@ -608,6 +608,16 @@ Column {
                 }
             ])
 
+            toggleItemComponent.createObject(transformSettings, {
+                label: "Flip X",
+                description: "Mirror the wallpaper horizontally",
+                settingKey: "flipX"
+            })
+            toggleItemComponent.createObject(transformSettings, {
+                label: "Flip Y",
+                description: "Mirror the wallpaper vertically",
+                settingKey: "flipY"
+            })
             visualSliderComponent.createObject(transformSettings, {
                 label: "Position X", description: "Shift the wallpaper horizontally as a percentage of the screen width",
                 settingKey: "positionX", defaultValue: 0, minValue: -100, maxValue: 100, unit: "%"

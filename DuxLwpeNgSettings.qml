@@ -1379,7 +1379,7 @@ PluginSettings {
 
     // Keep defaults available even when the shell has an older cached Utils.js
     readonly property var localFlagDefaults: ({
-        positionX: 0, positionY: 0, playbackRate: 100, antialias: false,
+        positionX: 0, positionY: 0, flipX: false, flipY: false, playbackRate: 100, antialias: false,
         imageFilter: "", filterStrength: 100, brightness: 100, contrast: 100,
         saturation: 100, hueShift: 0
     })

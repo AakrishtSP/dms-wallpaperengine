@@ -96,6 +96,12 @@ function buildCommandArgs(o) {
         args.push("--position-y")
         args.push(String(positionY / 100))
     }
+    if (o.settings.flipX) {
+        args.push("--flip-x")
+    }
+    if (o.settings.flipY) {
+        args.push("--flip-y")
+    }
     var playbackRate = numberSetting(o.settings.playbackRate, 100)
     if (playbackRate !== 100) {
         args.push("--playback-rate")

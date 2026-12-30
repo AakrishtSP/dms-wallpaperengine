@@ -173,6 +173,8 @@ const BUILTIN_FLAG_DEFAULTS = {
     pauseOnTiledOnly: true,
     positionX: 0,
     positionY: 0,
+    flipX: false,
+    flipY: false,
     playbackRate: 100,
     antialias: false,
     imageFilter: "",

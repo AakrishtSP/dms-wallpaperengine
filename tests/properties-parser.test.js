@@ -282,6 +282,8 @@ test('visual effect settings are forwarded to the engine', () => {
             fps: 144,
             positionX: 10,
             positionY: -5,
+            flipX: true,
+            flipY: true,
             playbackRate: 150,
             antialias: true,
             imageFilter: 'lutx32_amber',
@@ -295,6 +297,8 @@ test('visual effect settings are forwarded to the engine', () => {
     const valueOf = flag => args[args.indexOf(flag) + 1]
     assert.equal(valueOf('--position-x'), '0.1')
     assert.equal(valueOf('--position-y'), '-0.05')
+    assert.ok(args.includes('--flip-x'))
+    assert.ok(args.includes('--flip-y'))
     assert.equal(valueOf('--playback-rate'), '1.5')
     assert.equal(valueOf('--antialias'), 'fxaa')
     assert.equal(valueOf('--image-filter'), 'lutx32_amber')
@@ -311,9 +315,9 @@ test('default visual effect settings emit no extra engine flags', () => {
         screenMode: 'root',
         screenValue: 'eDP-1',
         sceneId: '3470764447',
-        settings: { silent: true, fps: 144, positionX: 0, positionY: 0, playbackRate: 100, antialias: false, imageFilter: '', filterStrength: 100, brightness: 100, contrast: 100, saturation: 100, hueShift: 0 }
+        settings: { silent: true, fps: 144, positionX: 0, positionY: 0, flipX: false, flipY: false, playbackRate: 100, antialias: false, imageFilter: '', filterStrength: 100, brightness: 100, contrast: 100, saturation: 100, hueShift: 0 }
     })
-    for (const flag of ['--position-x', '--position-y', '--playback-rate', '--antialias', '--image-filter', '--filter-strength', '--brightness', '--contrast', '--saturation', '--hue-shift']) {
+    for (const flag of ['--position-x', '--position-y', '--flip-x', '--flip-y', '--playback-rate', '--antialias', '--image-filter', '--filter-strength', '--brightness', '--contrast', '--saturation', '--hue-shift']) {
         assert.ok(!args.includes(flag), flag + ' should not be passed for defaults')
     }
 })
