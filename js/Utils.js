@@ -170,6 +170,7 @@ const BUILTIN_FLAG_DEFAULTS = {
     noFullscreenPause: false,
     fullscreenPauseOnlyActive: false,
     pauseOnAnyWindow: false,
+    pauseOnTiledOnly: true,
     noAutoMute: false,
     noAudioProcessing: false,
     disableMouse: false

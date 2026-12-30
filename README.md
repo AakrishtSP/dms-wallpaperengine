@@ -104,7 +104,7 @@ Requires a `linux-wallpaperengine` build with the `--layer` flag (upstream PR #5
 When the plugin's `linux-wallpaperengine` resolves to lwpe-ng, these options map directly to its newer flags:
 
 - **Hardware decoder:** `Automatic` is recommended and lwpe-ng picks zero-copy VAAPI on AMD GPUs/iGPUs automatically. You can also explicitly choose `AMD VAAPI (zero-copy)` (`--hwdec vaapi`), `AMD VAAPI (copy-back)` (`--hwdec vaapi-copy`), `NVIDIA NVDEC (copy-back)` (`--hwdec nvdec-copy`), or `Software decoding` (`--hwdec no`). The explicit VAAPI choices require lwpe-ng; upstream may reject them.
-- **Pause On Any Window:** sends `--fullscreen-pause-any-window` so the wallpaper pauses while any non-minimized window is focused (Hyprland/niri tile windows without making them fullscreen) and resumes on an empty workspace. This is separate from **No Fullscreen Pause** and **Pause Only Active**.
+- **Pause On Any Window:** sends `--fullscreen-pause-any-window` so the wallpaper pauses while any non-minimized window is focused (Hyprland/niri tile windows without making them fullscreen) and resumes on an empty workspace. **Pause Only Tiled Windows** (on by default) also sends `--fullscreen-pause-tiled-only`, so floating windows that are not fullscreen/maximized do not pause the wallpaper. This is separate from **No Fullscreen Pause** and **Pause Only Active**.
 - **FPS:** the slider goes up to 240, so 165 Hz and higher monitors can use their full refresh rate. With lwpe-ng the compositor frame callbacks still cap the real rate at the display refresh.
 - **Background layer:** the plugin always passes `--layer background`, and with lwpe-ng scenes render on the iGPU without waking a discrete NVIDIA GPU for video decode.
 

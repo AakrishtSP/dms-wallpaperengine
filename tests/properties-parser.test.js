@@ -11,8 +11,23 @@ function loadScript(relativePath) {
     return context
 }
 
+function loadParser() {
+    const qml = fs.readFileSync(path.join(__dirname, '..', 'ui/ScenePropertiesModal.qml'), 'utf8')
+    const start = qml.indexOf('// BEGIN PropertiesParser')
+    const end = qml.indexOf('// END PropertiesParser')
+    assert.ok(start !== -1 && end > start, 'parser markers missing from ScenePropertiesModal.qml')
+    const context = {}
+    vm.createContext(context)
+    vm.runInContext(qml.slice(start, end), context)
+    return context
+}
+
+function parse(output) {
+    const parser = loadParser()
+    return JSON.parse(JSON.stringify(parser.parseProperties(output)))
+}
+
 test('slider before a textinput keeps its own value instead of NaN and strips HTML labels', () => {
-    const { parseProperties } = loadScript('js/PropertiesParser.js')
     const output = [
         'Running with: linux-wallpaperengine',
         '_01 - slider',
@@ -39,7 +54,7 @@ test('slider before a textinput keeps its own value instead of NaN and strips HT
         ''
     ].join('\n')
 
-    const parsed = JSON.parse(JSON.stringify(parseProperties(output)))
+    const parsed = parse(output)
     assert.equal(parsed.length, 3)
     assert.equal(parsed[0].name, '_01')
     assert.equal(parsed[0].type, 'slider')
@@ -50,6 +65,7 @@ test('slider before a textinput keeps its own value instead of NaN and strips HT
         name: '_2',
         type: 'textinput',
         text: '自定义文字2',
+        richText: '自定义文字2',
         value: '（可自定义文字）'
     })
 
@@ -58,8 +74,23 @@ test('slider before a textinput keeps its own value instead of NaN and strips HT
     assert.equal(parsed[2].text, '星期位置X Week position X')
 })
 
+test('HTML is reduced to safe rich text with clickable links', () => {
+    const output = [
+        'link - boolean',
+        '\tText: <center><big><b>📺 我的主页<br/><a href=\'https://space.bilibili.com/279406515?x=1&y=2\'>▸ B站个人主页</a><br/><img src="https://x">',
+        '\tValue: 1',
+        ''
+    ].join('\n')
+
+    const parsed = parse(output)
+    assert.equal(parsed.length, 1)
+    assert.equal(parsed[0].text, '📺 我的主页\n▸ B站个人主页')
+    assert.match(parsed[0].richText, /^📺 我的主页<br\/><a href="https:\/\/space\.bilibili\.com\/279406515\?x=1&amp;y=2">▸ B站个人主页<\/a>$/)
+    assert.ok(!parsed[0].richText.includes('<img'))
+    assert.ok(!parsed[0].richText.includes('<center'))
+})
+
 test('color, bool, combo and text properties parse without HTML or NaN', () => {
-    const { parseProperties } = loadScript('js/PropertiesParser.js')
     const output = [
         'newproperty5 - color',
         '\tText: 颜色/Color',
@@ -87,7 +118,7 @@ test('color, bool, combo and text properties parse without HTML or NaN', () => {
         ''
     ].join('\n')
 
-    const parsed = JSON.parse(JSON.stringify(parseProperties(output)))
+    const parsed = parse(output)
     assert.equal(parsed.length, 4)
     assert.deepEqual(parsed[0].value, [1, 0, 0.5, 1])
     assert.equal(parsed[1].type, 'bool')
@@ -127,4 +158,35 @@ test('scene properties are passed to the engine as typed --set-property argument
         'newproperty7=0.25',
         'newproperty9=2'
     ])
+})
+
+test('tiled-only pause flag is forwarded with pauseOnAnyWindow', () => {
+    const { buildCommandArgs } = loadScript('js/CommandBuilder.js')
+    const base = {
+        screenMode: 'root',
+        screenValue: 'eDP-1',
+        sceneId: '3470764447',
+        settings: { silent: true, fps: 144, pauseOnAnyWindow: true, pauseOnTiledOnly: true }
+    }
+    const args = buildCommandArgs(base)
+    assert.ok(args.includes('--fullscreen-pause-any-window'))
+    assert.ok(args.includes('--fullscreen-pause-tiled-only'))
+
+    const legacy = buildCommandArgs({
+        screenMode: 'root',
+        screenValue: 'eDP-1',
+        sceneId: '3470764447',
+        settings: { silent: true, fps: 144, pauseOnAnyWindow: true, pauseOnTiledOnly: false }
+    })
+    assert.ok(legacy.includes('--fullscreen-pause-any-window'))
+    assert.ok(!legacy.includes('--fullscreen-pause-tiled-only'))
+
+    const off = buildCommandArgs({
+        screenMode: 'root',
+        screenValue: 'eDP-1',
+        sceneId: '3470764447',
+        settings: { silent: true, fps: 144, pauseOnAnyWindow: false, pauseOnTiledOnly: true }
+    })
+    assert.ok(!off.includes('--fullscreen-pause-any-window'))
+    assert.ok(!off.includes('--fullscreen-pause-tiled-only'))
 })

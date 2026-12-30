@@ -392,6 +392,12 @@ Column {
                     label: "Pause On Any Window",
                     description: "Pause while any non-minimized window is focused (for tiling compositors like Hyprland and niri)",
                     settingKey: "pauseOnAnyWindow"
+                },
+                {
+                    label: "Pause Only Tiled Windows",
+                    description: "With Pause On Any Window enabled, ignore floating windows that are not fullscreen or maximized",
+                    settingKey: "pauseOnTiledOnly",
+                    defaultVal: true
                 }
             ])
 

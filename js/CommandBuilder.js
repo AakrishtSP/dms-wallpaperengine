@@ -86,7 +86,10 @@ function buildCommandArgs(o) {
     if (o.settings.fullscreenPauseOnlyActive) args.push("--fullscreen-pause-only-active")
     // tiling compositors (Hyprland, niri) cover the wallpaper with a maximized or workspace-filling
     // window without it ever being fullscreen; pause for any non-minimized window so the GPU idles
-    if (o.settings.pauseOnAnyWindow) args.push("--fullscreen-pause-any-window")
+    if (o.settings.pauseOnAnyWindow) {
+        args.push("--fullscreen-pause-any-window")
+        if (o.settings.pauseOnTiledOnly) args.push("--fullscreen-pause-tiled-only")
+    }
 
     return args
 }

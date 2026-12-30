@@ -6,7 +6,6 @@ import qs.Common
 import qs.Widgets
 import qs.Modals.Common
 import qs.DCommon.Widgets
-import "../js/PropertiesParser.js" as PropertiesParser
 import "../js/Utils.js" as Utils
 
 DModal {
@@ -26,6 +25,236 @@ DModal {
     height: modalHeight
     positioning: "center"
     allowStacking: true
+
+
+    // BEGIN PropertiesParser (kept in this QML file so plugin reload busts parser caches too)
+    function decodeEntities(text) {
+        return String(text).replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, function (match, entity) {
+            if (entity.charAt(0) === "#") {
+                var hex = entity.charAt(1).toLowerCase() === "x"
+                var code = parseInt(hex ? entity.slice(2) : entity.slice(1), hex ? 16 : 10)
+                if (isFinite(code) && code > 0 && code <= 0xffff)
+                    return String.fromCharCode(code)
+                return match
+            }
+            switch (entity) {
+            case "nbsp": return " "
+            case "amp": return "&"
+            case "lt": return "<"
+            case "gt": return ">"
+            case "quot": return "\""
+            case "apos": return "'"
+            default: return match
+            }
+        })
+    }
+
+    function cleanHtmlText(text) {
+        return String(text).replace(/\u00a0/g, " ")
+            .replace(/[ \t\r\f\v]+/g, " ")
+            .replace(/ *\n */g, "\n")
+            .replace(/\n{2,}/g, "\n")
+            .trim()
+    }
+
+    function parseSceneHtml(input) {
+        if (input === undefined || input === null)
+            return { plain: "", rich: "" }
+        var raw = String(input)
+        var plain = ""
+        var rich = ""
+        var href = ""
+        var hrefText = false
+        var i = 0
+
+        function escapeHtml(text) {
+            return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        }
+        function appendText(text) {
+            if (!text)
+                return
+            var decoded = decodeEntities(text)
+            plain += decoded
+            var escaped = escapeHtml(decoded)
+            if (href !== "") {
+                if (decoded.trim() !== "")
+                    hrefText = true
+                rich += '<a href="' + href + '">' + escaped + '</a>'
+            } else {
+                rich += escaped
+            }
+        }
+        function appendBreak() {
+            if (plain.length > 0 && plain.charAt(plain.length - 1) !== "\n")
+                plain += "\n"
+            if (rich.length > 0 && !/<br\/>$/.test(rich))
+                rich += "<br/>"
+        }
+        function closeLink() {
+            if (href !== "" && !hrefText) {
+                plain += href
+                rich += '<a href="' + href + '">' + href + '</a>'
+            }
+            href = ""
+            hrefText = false
+        }
+        function escapeHref(url) {
+            return escapeHtml(url).replace(/"/g, "&quot;")
+        }
+
+        while (i < raw.length) {
+            var lt = raw.indexOf("<", i)
+            if (lt === -1) {
+                appendText(raw.slice(i))
+                break
+            }
+            if (lt > i)
+                appendText(raw.slice(i, lt))
+            var gt = raw.indexOf(">", lt + 1)
+            if (gt === -1) {
+                appendText(raw.slice(lt))
+                break
+            }
+            var tag = raw.slice(lt + 1, gt).trim()
+            var lower = tag.toLowerCase()
+            if (lower.indexOf("!--") === 0) {
+                var commentEnd = raw.indexOf("-->", lt + 4)
+                i = commentEnd === -1 ? raw.length : commentEnd + 3
+                continue
+            }
+            if (/^br\b/.test(lower)) {
+                appendBreak()
+            } else if (/^\/?(p|div|center|h[1-6]|li|tr|hr|blockquote)\b/.test(lower)) {
+                appendBreak()
+            } else if (lower === "a" || lower.indexOf("a ") === 0 || lower.indexOf("a\t") === 0) {
+                closeLink()
+                var match = tag.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>`]+))/i)
+                if (match) {
+                    var url = decodeEntities(match[1] || match[2] || match[3] || "").trim()
+                    if (/^(https?:|mailto:)/i.test(url))
+                        href = escapeHref(url)
+                }
+            } else if (lower === "/a") {
+                closeLink()
+            }
+            i = gt + 1
+        }
+        closeLink()
+
+        plain = cleanHtmlText(plain)
+        var parts = rich.split(/(<[^>]*>)/g)
+        for (var p = 0; p < parts.length; ++p) {
+            if (parts[p].charAt(0) !== "<")
+                parts[p] = parts[p].replace(/\u00a0/g, " ").replace(/[ \t\r\f\v]+/g, " ")
+        }
+        rich = parts.join("")
+            .replace(/ *<br\/> */g, "<br/>")
+            .replace(/(<br\/>){2,}/g, "<br/>")
+            .replace(/^(<br\/>)+/, "")
+            .replace(/(<br\/>)+$/, "")
+            .trim()
+        return { plain: plain, rich: rich }
+    }
+
+    function parseFiniteNumber(text) {
+        var value = parseFloat(text)
+        return isFinite(value) ? value : null
+    }
+
+    function parseProperties(output) {
+        var lines = String(output || "").replace(/\r/g, "").split("\n")
+        var parsedProperties = []
+        var currentProperty = null
+
+        for (var i = 0; i < lines.length; ++i) {
+            var line = lines[i]
+            var trimmed = line.trim()
+
+            if (!trimmed || trimmed.indexOf("Running with:") === 0 || trimmed.indexOf("Found user setting") === 0)
+                continue
+
+            var header = line.match(/^([A-Za-z0-9_]+)\s+-\s+(slider|color|boolean|combo|textinput|text|file|scene texture)\s*$/)
+            if (header) {
+                if (currentProperty && !currentProperty.skip)
+                    parsedProperties.push(currentProperty)
+
+                var rawType = header[2]
+                if (rawType === "text" || rawType === "file" || rawType === "scene texture") {
+                    currentProperty = { skip: true }
+                    continue
+                }
+
+                currentProperty = {
+                    name: header[1],
+                    type: rawType === "boolean" ? "bool" : rawType,
+                    text: "",
+                    richText: "",
+                    value: null
+                }
+                continue
+            }
+
+            if (!currentProperty || currentProperty.skip)
+                continue
+
+            if (trimmed.indexOf("Text:") === 0) {
+                var parsedText = parseSceneHtml(trimmed.slice(5).trim())
+                currentProperty.text = parsedText.plain
+                currentProperty.richText = parsedText.rich
+                continue
+            }
+
+            if (trimmed.indexOf("Value:") === 0) {
+                var raw = trimmed.slice(6).trim()
+                if (currentProperty.type === "slider") {
+                    var value = parseFiniteNumber(raw)
+                    if (value !== null)
+                        currentProperty.value = value
+                } else if (currentProperty.type === "color") {
+                    var colorParts = raw.split(/[,\s]+/).filter(function (part) { return part.length > 0 })
+                    var values = colorParts.map(parseFloat)
+                    if ((values.length === 3 || values.length === 4) && values.every(isFinite)) {
+                        if (values.length === 3)
+                            values.push(1)
+                        currentProperty.value = values
+                    }
+                } else if (currentProperty.type === "bool") {
+                    currentProperty.value = raw === "1" || raw.toLowerCase() === "true"
+                } else {
+                    currentProperty.value = raw
+                }
+                continue
+            }
+
+            if (currentProperty.type === "slider") {
+                if (trimmed.indexOf("Min:") === 0) {
+                    var minValue = parseFiniteNumber(trimmed.slice(4).trim())
+                    if (minValue !== null)
+                        currentProperty.min = minValue
+                } else if (trimmed.indexOf("Max:") === 0) {
+                    var maxValue = parseFiniteNumber(trimmed.slice(4).trim())
+                    if (maxValue !== null)
+                        currentProperty.max = maxValue
+                } else if (trimmed.indexOf("Step:") === 0) {
+                    var stepValue = parseFiniteNumber(trimmed.slice(5).trim())
+                    if (stepValue !== null)
+                        currentProperty.step = stepValue
+                }
+            } else if (currentProperty.type === "combo") {
+                if (trimmed.indexOf("Values:") === 0) {
+                    currentProperty.options = []
+                } else if (currentProperty.options && trimmed.indexOf(" = ") !== -1) {
+                    currentProperty.options.push(trimmed.split(" = ")[0].trim())
+                }
+            }
+        }
+
+        if (currentProperty && !currentProperty.skip)
+            parsedProperties.push(currentProperty)
+
+        return parsedProperties
+    }
+    // END PropertiesParser
 
     onOpened: {
         if (sceneId) {
@@ -159,7 +388,10 @@ DModal {
                                     spacing: Theme.spacingS
 
                                     StyledText {
-                                        text: modelData.text || modelData.name
+                                        text: modelData.richText || modelData.text || modelData.name
+                                        textFormat: modelData.richText ? Text.RichText : Text.PlainText
+                                        linkColor: Theme.primary
+                                        onLinkActivated: (url) => Qt.openUrlExternally(url)
                                         font.pixelSize: Theme.fontSizeMedium
                                         font.weight: Font.Medium
                                         width: parent.width - propertyType.width - Theme.spacingS
@@ -508,7 +740,7 @@ DModal {
 
         onExited: (code) => {
             if (code === 0 && propertiesOutput) {
-                properties = PropertiesParser.parseProperties(propertiesOutput)
+                properties = parseProperties(propertiesOutput)
                 loadSavedValues()
             } else {
                 properties = []

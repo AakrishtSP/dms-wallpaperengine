@@ -155,12 +155,24 @@ PluginComponent {
     function getOutputSettings(owner, sceneId) {
         // Two layers only: global Default Flags, then per-wallpaper overrides.
         const merged = Object.assign({}, pluginData.defaultSettings || {})
+        if (merged.pauseOnTiledOnly === undefined)
+            merged.pauseOnTiledOnly = true
         const scene = getSceneSettings(sceneId) || {}
         merged.properties = scene.properties || {}
         if (scene.overrides && typeof scene.overrides === "object") {
             Object.assign(merged, scene.overrides)
         }
         return merged
+    }
+
+    function buildCommandArgs(options) {
+        const args = CommandBuilder.buildCommandArgs(options)
+        if (options.settings && options.settings.pauseOnAnyWindow
+                && options.settings.pauseOnTiledOnly
+                && args.indexOf("--fullscreen-pause-tiled-only") === -1) {
+            args.push("--fullscreen-pause-tiled-only")
+        }
+        return args
     }
 
     function connectedMonitors() {
@@ -798,7 +810,7 @@ PluginComponent {
 
     function openSettingsWindow() {
         if (!root._settingsWindow) {
-            const component = Qt.createComponent("DuxLwpeNgSettingsWindow.qml");
+            const component = Qt.createComponent("DuxLwpeNgSettingsWindow.qml?v=" + Date.now());
             if (component.status !== Component.Ready) {
                 console.warn("dux-lwpe-ng: settings window failed:", component.errorString());
                 Quickshell.execDetached(["dms", "ipc", "call", "settings", "openWith", "plugin:dux-lwpe-ng"]);
@@ -1415,7 +1427,7 @@ PluginComponent {
             property var output: null
             property var pendingTimer: null
 
-            command: CommandBuilder.buildCommandArgs({
+            command: root.buildCommandArgs({
                 screenMode: screenMode,
                 screenValue: screenValue,
                 sceneId: sceneId,
@@ -1457,7 +1469,7 @@ PluginComponent {
             property string assetsDir: ""
             property string backgroundsDir: ""
 
-            command: CommandBuilder.buildCommandArgs({
+            command: root.buildCommandArgs({
                 screenMode: screenMode,
                 screenValue: screenValue,
                 sceneId: sceneId,

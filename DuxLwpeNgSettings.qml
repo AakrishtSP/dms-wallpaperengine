@@ -42,6 +42,8 @@ PluginSettings {
     property bool browseAddMode: false
 
     property bool restoredTab: false
+    // unique per component load (the settings root is loaded with a fresh cache-bust query)
+    property string modalRevision: String(Date.now())
 
     Connections {
         target: pluginService
@@ -1101,8 +1103,10 @@ PluginSettings {
 
     function openSceneProperties(sceneId) {
         if (!sceneId) return
-        propertiesModal.sceneId = sceneId
-        propertiesModal.open()
+        const modal = propertiesModalLoader.item
+        if (!modal) return
+        modal.sceneId = sceneId
+        modal.open()
     }
 
     function openSceneOverrides(sceneId) {
@@ -1419,10 +1423,15 @@ PluginSettings {
             onSceneApplied: (sceneId) => root.applyBrowseSelection(sceneId)
         }
 
-        ScenePropertiesModal {
-            id: propertiesModal
-            pluginSettings: root
-            backgroundsDir: root.resolvedBackgroundsDir
+        Loader {
+            id: propertiesModalLoader
+            source: Qt.resolvedUrl("ui/ScenePropertiesModal.qml") + "?v=" + root.modalRevision
+
+            onLoaded: {
+                if (!item) return
+                item.pluginSettings = root
+                item.backgroundsDir = Qt.binding(function () { return root.resolvedBackgroundsDir })
+            }
         }
 
         SceneOverridesModal {
