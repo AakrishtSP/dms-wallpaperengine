@@ -1082,7 +1082,11 @@ PluginComponent {
     }
 
     function destroySettingsWindow() {
-        root.destroySettingsWindow();
+        if (root._settingsWindow) {
+            root._settingsWindow.visible = false;
+            root._settingsWindow.destroy();
+            root._settingsWindow = null;
+        }
         root._settingsWorkspaceKey = "";
     }
 
@@ -1112,16 +1116,8 @@ PluginComponent {
 
     function toggleSettingsWindow() {
         if (root._settingsWindow && root._settingsWindow.visible) {
-            const workspaceKey = root.currentSettingsWorkspaceKey();
-            if (root._settingsWorkspaceKey !== "" && workspaceKey !== ""
-                    && root._settingsWorkspaceKey !== workspaceKey) {
-                // The window is on a workspace (for example a hidden Hyprland special workspace)
-                // that is no longer visible; recreate it on the current workspace instead of hiding it.
-                root.destroySettingsWindow();
-                root.openSettingsWindow();
-                return;
-            }
-            root._settingsWindow.visible = false;
+            // Toggle means close wherever it is, even across workspaces or when pinned.
+            root.destroySettingsWindow();
             return;
         }
         root.openSettingsWindow();

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Quickshell
+import Quickshell.Hyprland
 import qs.Common
 import qs.Services
 import qs.Widgets
@@ -12,6 +13,10 @@ DFloatingWindow {
     id: win
 
     readonly property string loadToken: String(Date.now())
+    readonly property bool pinSupported: typeof CompositorService !== "undefined" && CompositorService.isHyprland
+        && typeof Hyprland !== "undefined"
+
+    property bool pinned: false
 
     title: "dux-lwpe-ng Settings"
     implicitWidth: 860
@@ -20,11 +25,49 @@ DFloatingWindow {
     surfaceColor: Theme.surfaceContainer
     visible: false
 
+    function pinDispatch(action) {
+        return 'hl.dsp.window.pin({ action = "' + action + '", window = "title:^dux-lwpe-ng Settings$" })'
+    }
+
+    function applyPin(pinned) {
+        if (!pinSupported) return false
+        try {
+            Hyprland.dispatch(pinDispatch(pinned ? "on" : "off"))
+        } catch (e) {
+            console.warn("dux-lwpe-ng: pin window failed:", e)
+            return false
+        }
+        return true
+    }
+
+    function togglePin() {
+        const next = !win.pinned
+        win.pinned = next
+        if (typeof PluginService !== "undefined" && PluginService.savePluginData)
+            PluginService.savePluginData("dux-lwpe-ng", "settingsWindowPinned", next)
+        pinApplyTimer.stop()
+        applyPin(next)
+    }
+
+    Timer {
+        id: pinApplyTimer
+        interval: 120
+        repeat: false
+        onTriggered: if (win.pinned) win.applyPin(true)
+    }
+
+    Component.onCompleted: {
+        if (pinSupported && typeof PluginService !== "undefined" && PluginService.loadPluginData)
+            win.pinned = PluginService.loadPluginData("dux-lwpe-ng", "settingsWindowPinned", false) === true
+    }
+
     function activate() {
         visible = true;
         if (typeof win.requestActivate === "function") {
             win.requestActivate();
         }
+        if (win.pinned)
+            pinApplyTimer.restart();
     }
 
     function toggle() {
@@ -89,11 +132,21 @@ DFloatingWindow {
         }
 
         DButton {
+            id: closeButton
             anchors.right: parent.right
             anchors.rightMargin: Theme.spacingL
             anchors.verticalCenter: parent.verticalCenter
             text: "Close"
             onClicked: win.visible = false
+        }
+
+        DButton {
+            anchors.right: closeButton.left
+            anchors.rightMargin: Theme.spacingM
+            anchors.verticalCenter: parent.verticalCenter
+            visible: win.pinSupported
+            text: win.pinned ? "Unpin" : "Pin"
+            onClicked: win.togglePin()
         }
 
         Rectangle {
