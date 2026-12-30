@@ -44,6 +44,7 @@ PluginComponent {
     property var rotationTimers: ({})
     property var processStartTimes: ({})
     property var crashCounts: ({})
+    property var staticSignatures: ({})
     property bool ready: false
     property bool haveMagick: false
     property bool paused: false
@@ -103,7 +104,9 @@ PluginComponent {
     onGenerateStaticWallpaperChanged: {
         if (prevGenerateStaticWallpaper !== generateStaticWallpaper && ready) {
             prevGenerateStaticWallpaper = generateStaticWallpaper
-            stopAllOutputs()
+            if (!generateStaticWallpaper) {
+                staticSignatures = ({})
+            }
             syncScenesWithData()
         }
     }
@@ -629,6 +632,30 @@ PluginComponent {
             const processNotRunning = !oldProc
             const isPending = pendingLaunches[o.key]
 
+            // Static fallback (used while paused / behind lock screen): generate one screenshot
+            // alongside the live wallpaper whenever the scene/settings/output change.
+            if (root.generateStaticWallpaper) {
+                const staticSig = {
+                    sceneId: sceneId,
+                    screenMode: newSig.mode,
+                    screenValue: newSig.value,
+                    monitors: o.monitors,
+                    settings: settings,
+                    assetsDir: root.assetsDir,
+                    backgroundsDir: root.backgroundsDir
+                }
+                if (!Utils.deepEqual((root.staticSignatures || {})[o.key] || {}, staticSig)) {
+                    const sigs = Object.assign({}, root.staticSignatures || {})
+                    sigs[o.key] = staticSig
+                    root.staticSignatures = sigs
+                    root.startStaticScreenshot(o, sceneId, settings, newSig)
+                }
+            } else if ((root.staticSignatures || {})[o.key] !== undefined) {
+                const sigs = Object.assign({}, root.staticSignatures || {})
+                delete sigs[o.key]
+                root.staticSignatures = sigs
+            }
+
             if ((sceneChanged || settingsChanged || processNotRunning || forceNoAudioChanged || screenArgsChanged) && !isPending && !shouldPauseWallpaper) {
                 launchOutput(o, sceneId, forceNoAudio)
             }
@@ -644,19 +671,7 @@ PluginComponent {
         }
 
         const newSig = screenArgsForOutput(output)
-        const useScreenshot = root.generateStaticWallpaper
         const settings = getOutputSettings(output.owner, sceneId)
-
-        var screenshotPath = ""
-        if (useScreenshot) {
-            const outDir = root.screenshotDir()
-            Quickshell.execDetached(["mkdir", "-p", outDir])
-            if (output.kind === "span") {
-                screenshotPath = outDir + "/span-" + (output.groupId || "x") + "-" + sceneId + ".jpg"
-            } else {
-                screenshotPath = outDir + "/" + output.monitors[0] + "-" + sceneId + ".jpg"
-            }
-        }
 
         const weProc = weProcessComponent.createObject(root, {
             outputKey: key,
@@ -664,8 +679,6 @@ PluginComponent {
             screenValue: newSig.value,
             wallpaperMonitors: output.monitors,
             sceneId: sceneId,
-            screenshotPath: screenshotPath,
-            useScreenshot: useScreenshot,
             settings: settings,
             forceNoAudio: forceNoAudio,
             assetsDir: root.assetsDir,
@@ -677,25 +690,63 @@ PluginComponent {
         weProc.running = true
         processStartTimes[key] = Date.now()
         delete pendingLaunches[key]
+    }
 
-        if (useScreenshot) {
-            const captureWaitMs = root.screenshotCaptureWaitMs(settings)
-            if (output.kind === "span") {
-                const crop = spanCropTimer.createObject(root, {
-                    spanPath: screenshotPath,
-                    monitors: output.monitors.slice(),
-                    sceneId: sceneId,
-                    delayMs: captureWaitMs
-                })
-                crop.running = true
-            } else {
-                const setWallpaper = setWallpaperTimer.createObject(root, {
-                    wallpaperMonitors: output.monitors,
-                    screenshotPath: screenshotPath,
-                    delayMs: captureWaitMs
-                })
-                setWallpaper.running = true
-            }
+    function staticScreenshotPath(output, sceneId) {
+        const outDir = root.screenshotDir()
+        Quickshell.execDetached(["mkdir", "-p", outDir])
+        if (output.kind === "span") {
+            return outDir + "/span-" + (output.groupId || "x") + "-" + sceneId + ".jpg"
+        }
+        return outDir + "/" + output.monitors[0] + "-" + sceneId + ".jpg"
+    }
+
+    function startStaticScreenshot(output, sceneId, settings, newSig) {
+        if (!root.ready || !root.generateStaticWallpaper) return
+        const screenshotPath = root.staticScreenshotPath(output, sceneId)
+        // Fallback timer only for engines that do not exit after --screenshot; lwpe-ng applies
+        // the image as soon as the one-shot process exits.
+        const captureWaitMs = root.screenshotCaptureWaitMs(settings) + 3000
+        const proc = staticScreenshotComponent.createObject(root, {
+            screenMode: newSig.mode,
+            screenValue: newSig.value,
+            sceneId: sceneId,
+            screenshotPath: screenshotPath,
+            settings: settings,
+            assetsDir: root.assetsDir,
+            backgroundsDir: root.backgroundsDir,
+            output: output
+        })
+        if (output.kind === "span") {
+            proc.pendingTimer = spanCropTimer.createObject(root, {
+                spanPath: screenshotPath,
+                monitors: output.monitors.slice(),
+                sceneId: sceneId,
+                delayMs: captureWaitMs
+            })
+        } else {
+            proc.pendingTimer = setWallpaperTimer.createObject(root, {
+                wallpaperMonitors: output.monitors.slice(),
+                screenshotPath: screenshotPath,
+                delayMs: captureWaitMs
+            })
+        }
+        proc.pendingTimer.running = true
+        proc.running = true
+    }
+
+    function applyStaticScreenshot(output, screenshotPath, sceneId) {
+        if (!output) return
+        if (output.kind === "span") {
+            root.applySpanScreenshot(screenshotPath, output.monitors.slice(), sceneId)
+            return
+        }
+        if (!SessionData.perMonitorWallpaper) {
+            SessionData.setPerMonitorWallpaper(true)
+        }
+        for (const m of output.monitors) {
+            console.info("LinuxWallpaperEngine: Set static fallback on", m, "to", screenshotPath)
+            SessionData.setMonitorWallpaper(m, screenshotPath)
         }
     }
 
@@ -819,6 +870,14 @@ PluginComponent {
         for (const key in rotationTimers) {
             rotationTimers[key].running = false
         }
+        if (root.generateStaticWallpaper) {
+            // Stop live engines so the generated static fallback shows while paused.
+            for (const key of Object.keys(processes)) {
+                root.stopOutput(key)
+            }
+            root.syncScenesWithData()
+            return
+        }
         for (const key in processes) {
             const proc = processes[key]
             if (proc) {
@@ -832,6 +891,11 @@ PluginComponent {
 
     function resumeOutputs() {
         paused = false
+        if (root.generateStaticWallpaper) {
+            // Live engines were stopped on pause; relaunch them over the static fallback.
+            syncScenesWithData()
+            return
+        }
         const frozenKeys = []
         for (const key in processes) frozenKeys.push(key)
         syncScenesWithData()
@@ -1012,6 +1076,46 @@ PluginComponent {
     }
 
     Component {
+        id: staticScreenshotComponent
+
+        Process {
+            property string screenMode: "root"
+            property string screenValue: ""
+            property string sceneId: ""
+            property string screenshotPath: ""
+            property var settings: ({})
+            property string assetsDir: ""
+            property string backgroundsDir: ""
+            property var output: null
+            property var pendingTimer: null
+
+            command: CommandBuilder.buildCommandArgs({
+                screenMode: screenMode,
+                screenValue: screenValue,
+                sceneId: sceneId,
+                useScreenshot: true,
+                screenshotPath: screenshotPath,
+                settings: settings,
+                forceNoAudio: true,
+                assetsDir: assetsDir,
+                backgroundsDir: backgroundsDir
+            })
+
+            onExited: (code) => {
+                if (pendingTimer) {
+                    pendingTimer.running = false
+                    pendingTimer.destroy()
+                    pendingTimer = null
+                }
+                if (code === 0 && root.ready) {
+                    root.applyStaticScreenshot(output, screenshotPath, sceneId)
+                }
+                destroy()
+            }
+        }
+    }
+
+    Component {
         id: weProcessComponent
 
         Process {
@@ -1022,8 +1126,6 @@ PluginComponent {
             property string screenValue: ""
             property var wallpaperMonitors: []
             property string sceneId: ""
-            property string screenshotPath: ""
-            property bool useScreenshot: false
             property var settings: ({})
             property bool forceNoAudio: false
             property string assetsDir: ""
@@ -1033,8 +1135,6 @@ PluginComponent {
                 screenMode: screenMode,
                 screenValue: screenValue,
                 sceneId: sceneId,
-                useScreenshot: useScreenshot,
-                screenshotPath: screenshotPath,
                 settings: settings,
                 forceNoAudio: forceNoAudio,
                 assetsDir: assetsDir,
@@ -1062,7 +1162,7 @@ PluginComponent {
                     }
                     if (root.crashCounts[outputKey] >= 3) {
                         console.warn("LinuxWallpaperEngine: scene", sceneId, "on", screenValue, "crashed 3 times in a row; not restarting")
-                    } else if (root.ready && !root.shouldPauseWallpaper && !useScreenshot) {
+                    } else if (root.ready && !root.shouldPauseWallpaper) {
                         processRestartTimer.restart()
                     }
                     destroy()

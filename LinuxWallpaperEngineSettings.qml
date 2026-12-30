@@ -769,7 +769,7 @@ PluginSettings {
             }
         }
         StyledText {
-            text: "Capture a screenshot of the animated wallpaper for lock screen and theme color extraction"
+            text: "Keep the live wallpaper and generate a static screenshot to show while the wallpaper is paused (power saver/battery) or behind the lock screen"
             font.pixelSize: Theme.fontSizeSmall * 0.9
             opacity: 0.5
             width: parent.width

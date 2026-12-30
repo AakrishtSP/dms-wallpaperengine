@@ -112,8 +112,10 @@ By default linux-wallpaperengine auto-discovers the WallpaperEngine `assets` fol
 ### Custom backgrounds folder
 linux-wallpaperengine resolves a scene by workshop id only from the standard Steam workshop dirs. To use scenes stored elsewhere, set **Backgrounds Folder** under Custom Paths to a directory of scene folders (e.g. `~/backgrounds`). When set, it becomes the authoritative source: Browse lists scenes from it, and every scene id is resolved against it and passed to `--bg` as a path (`<folder>/<id>`), so Steam Workshop discovery is bypassed entirely. Clear the folder to go back to Steam Workshop ids. An invalid folder (or one missing a configured scene) makes that scene fail to load, as expected. Manually-entered ids follow the same resolution; absolute paths are always used as-is.
 
-### Power management
-**Pause on Power Saver** / **Pause on Battery** freeze wallpapers when the system is on power-saver or unplugged, rather than killing them. The running processes are suspended in place (`SIGSTOP`), so the last rendered frame stays on screen like a paused video while using no CPU. When the condition clears, they're resumed (`SIGCONT`) — no relaunch or flicker. Any scene/monitor changes made while paused are applied on resume.
+### Power management and static fallback
+**Pause on Power Saver** / **Pause on Battery** pause wallpapers when the system is on power-saver or unplugged. By default running processes are suspended in place (`SIGSTOP`), keeping the last rendered frame on screen with no CPU use, and resumed with `SIGCONT`.
+
+When **Generate Static Fallback** is enabled (Defaults tab), the plugin keeps the live wallpaper running normally and additionally captures one screenshot per output into the cache; that screenshot is applied to the DMS background for lock screen/theme use. While paused, the live engine processes are stopped and the generated static image is shown instead; resuming relaunches the live wallpaper. Changes to scene, output or visual settings automatically refresh the fallback screenshot.
 
 ### IPC commands & keyboard shortcuts
 Plugin on/off is built into DMS for every plugin:
@@ -168,4 +170,4 @@ Mod+N { spawn "sh" "-c" "dms ipc call linuxWallpaperEngine next"; }
 - Span groups need a `linux-wallpaperengine` build with `--screen-span` support; check `linux-wallpaperengine --help`.
 - Explicit AMD VAAPI decoder choices need an lwpe-ng build; on upstream use `Automatic`, `NVIDIA NVDEC (copy-back)` or `Software decoding`.
 - `--screen-span` requires Wayland `xdg-output-unstable-v1` support in the compositor for correct positioning.
-- Static wallpaper generation writes one screenshot per output. For span groups, the live `--screen-span` process captures a single wide image, which the plugin crops per monitor (`<monitor>-<sceneId>.jpg`, ordered by screen position, sized to each monitor's native resolution) using ImageMagick (`magick`). Requires `magick`/ImageMagick to be installed for span crops; without it, the whole wide image is applied to each monitor instead.
+- Static fallback generation writes one screenshot per output in the background while the live wallpaper keeps running. For span groups a single wide image is captured and cropped per monitor (`<monitor>-<sceneId>.jpg`, ordered by screen position, sized to each monitor's native resolution) using ImageMagick (`magick`). Requires `magick`/ImageMagick for span crops; without it the whole wide image is applied to each monitor instead.
