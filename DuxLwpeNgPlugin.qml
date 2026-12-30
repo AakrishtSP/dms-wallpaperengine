@@ -38,6 +38,7 @@ PluginComponent {
 
     // Runtime-only state (not persisted, safe to assign imperatively)
     property var processes: ({})
+    property var launchSettings: ({})
     property var launchSignatures: ({})
     property var playlistIndices: ({})
     property var pendingLaunches: ({})
@@ -53,6 +54,7 @@ PluginComponent {
     property int dmsSyncSuppressed: 0
     property bool ready: false
     property bool haveMagick: false
+    property bool engineSupportsControl: false
     property bool paused: false
     property bool pickerOpen: false
     property var _settingsWindow: null
@@ -231,8 +233,78 @@ PluginComponent {
         return merged
     }
 
+    // BEGIN LiveSettings
+    function liveSettingsPatch(oldSettings, newSettings) {
+        const old = oldSettings || {}
+        const cur = newSettings || {}
+        const defaults = {
+            scaling: "default", hwdec: "auto", silent: true, screenshotDelay: 5,
+            disableParticles: false, noFullscreenPause: false, fullscreenPauseOnlyActive: false,
+            pauseOnAnyWindow: false, pauseOnTiledOnly: true, noAutoMute: false, noAudioProcessing: false,
+            positionX: 0, positionY: 0, flipX: false, flipY: false, playbackRate: 100,
+            antialias: false, imageFilter: "", filterStrength: 100, brightness: 100,
+            contrast: 100, saturation: 100, hueShift: 0, fps: 30, volume: 50,
+            disableMouse: false, disableParallax: false
+        }
+        function val(settings, key) {
+            const value = settings[key]
+            return value === undefined ? defaults[key] : value
+        }
+        const liveKeys = [
+            "positionX", "positionY", "flipX", "flipY", "playbackRate", "antialias",
+            "imageFilter", "filterStrength", "brightness", "contrast", "saturation", "hueShift",
+            "fps", "volume", "disableMouse", "disableParallax"
+        ]
+        const restartKeys = [
+            "scaling", "hwdec", "silent", "screenshotDelay", "disableParticles",
+            "noFullscreenPause", "fullscreenPauseOnlyActive", "pauseOnAnyWindow", "pauseOnTiledOnly",
+            "noAutoMute", "noAudioProcessing"
+        ]
+        function restartSignature(settings) {
+            const signature = {}
+            for (const key of restartKeys) signature[key] = val(settings, key)
+            signature.properties = settings.properties || {}
+            for (const key of Object.keys(settings)) {
+                if (restartKeys.indexOf(key) === -1 && liveKeys.indexOf(key) === -1 && key !== "properties")
+                    signature["extra:" + key] = settings[key]
+            }
+            return signature
+        }
+        if (!Utils.deepEqual(restartSignature(old), restartSignature(cur)))
+            return { restart: true, args: [] }
+
+        const args = []
+        function change(key, engineKey, convert) {
+            const oldValue = val(old, key)
+            const newValue = val(cur, key)
+            if (oldValue === newValue) return
+            args.push(engineKey, String(convert(newValue)))
+        }
+        const boolString = value => value ? "true" : "false"
+        const scaled = value => Number(value) / 100
+        change("positionX", "position_x", scaled)
+        change("positionY", "position_y", scaled)
+        change("flipX", "flip_x", boolString)
+        change("flipY", "flip_y", boolString)
+        change("playbackRate", "playback_rate", scaled)
+        change("antialias", "antialias", value => value ? "fxaa" : "off")
+        change("imageFilter", "image_filter", value => String(value || "").trim())
+        change("filterStrength", "filter_strength", scaled)
+        change("brightness", "brightness", scaled)
+        change("contrast", "contrast", scaled)
+        change("saturation", "saturation", scaled)
+        change("hueShift", "hue_shift", value => Number(value))
+        change("fps", "fps", value => Math.round(Number(value)))
+        change("volume", "volume", value => Math.round(Number(value)))
+        change("disableMouse", "disable_mouse", boolString)
+        change("disableParallax", "disable_parallax", boolString)
+        return { restart: false, args: args }
+    }
+    // END LiveSettings
+
     function buildCommandArgs(options) {
         const args = CommandBuilder.buildCommandArgs(options)
+        if (root.engineSupportsControl && args.indexOf("--no-config") === -1) args.push("--no-config")
         const settings = options.settings || {}
         const addFlag = (flag, value) => {
             if (args.indexOf(flag) === -1) args.push(flag, value)
@@ -1099,7 +1171,8 @@ PluginComponent {
 
             const oldProc = processes[o.key]
             const oldSceneId = oldProc ? oldProc.sceneId : ""
-            const oldSettings = (oldProc && oldProc.sceneId === oldSceneId) ? oldProc.settings : null
+            const oldSettings = (oldProc && oldProc.sceneId === oldSceneId)
+                ? (root.launchSettings[o.key] || oldProc.settings) : null
             const sceneChanged = sceneId !== oldSceneId
             const settingsChanged = !Utils.deepEqual(settings || {}, oldSettings || {})
             const forceNoAudioChanged = oldProc ? (!!oldProc.forceNoAudio !== !!forceNoAudio) : false
@@ -1108,7 +1181,10 @@ PluginComponent {
             const newSig = screenArgsForOutput(o)
             const screenArgsChanged = !Utils.deepEqual(oldSig || {}, newSig)
             const processNotRunning = !oldProc
-            const isPending = pendingLaunches[o.key]
+            const isPending = pendingLaunches[o.key] || pendingKillers[o.key]
+            const livePatch = (root.engineSupportsControl && oldProc && settingsChanged && !sceneChanged
+                && !forceNoAudioChanged && !screenArgsChanged && !isPending)
+                ? root.liveSettingsPatch(oldSettings, settings) : null
 
             // Static fallback (used while paused / behind lock screen): generate one screenshot
             // alongside the live wallpaper whenever the scene/settings/output change.
@@ -1134,8 +1210,22 @@ PluginComponent {
                 root.staticSignatures = sigs
             }
 
-            if ((sceneChanged || settingsChanged || processNotRunning || forceNoAudioChanged || screenArgsChanged) && !isPending && !shouldPauseWallpaper) {
+            const needsRestart = sceneChanged || processNotRunning || forceNoAudioChanged || screenArgsChanged
+                || (settingsChanged && (!livePatch || livePatch.restart))
+            if (needsRestart && !isPending && !shouldPauseWallpaper) {
                 launchOutput(o, sceneId, forceNoAudio)
+            } else if (settingsChanged && livePatch && !livePatch.restart) {
+                if (livePatch.args.length === 0) {
+                    root.launchSettings[o.key] = settings
+                } else if (!shouldPauseWallpaper && oldProc) {
+                    const pid = oldProc.processId
+                    if (pid !== undefined && pid > 0) {
+                        Quickshell.execDetached(["linux-wallpaperengine", "ctl", "--pid", String(pid), "set"].concat(livePatch.args))
+                        root.launchSettings[o.key] = settings
+                    } else {
+                        launchOutput(o, sceneId, forceNoAudio)
+                    }
+                }
             }
         }
 
@@ -1164,6 +1254,7 @@ PluginComponent {
         })
 
         processes[key] = weProc
+        launchSettings[key] = settings
         launchSignatures[key] = newSig
         weProc.running = true
         processStartTimes[key] = Date.now()
@@ -1326,6 +1417,7 @@ PluginComponent {
             processes[key].destroy()
             delete processes[key]
         }
+        delete launchSettings[key]
 
         const oldSig = launchSignatures[key] || null
         if (!oldSig) {
@@ -1360,6 +1452,7 @@ PluginComponent {
         delete pendingLaunches[key]
         delete pendingKillers[key]
         delete launchSignatures[key]
+        delete launchSettings[key]
         delete processStartTimes[key]
         delete crashCounts[key]
     }
@@ -1424,6 +1517,7 @@ PluginComponent {
             }
         }
         launchSignatures = ({})
+        launchSettings = ({})
         pendingLaunches = ({})
         pendingKillers = ({})
         processStartTimes = ({})
@@ -1651,6 +1745,7 @@ PluginComponent {
                 if (root.processes[outputKey] === weProc) {
                     delete root.processes[outputKey]
                     delete root.launchSignatures[outputKey]
+                    delete root.launchSettings[outputKey]
                     const started = root.processStartTimes[outputKey]
                     delete root.processStartTimes[outputKey]
                     const uptimeMs = started !== undefined ? Date.now() - started : 60000
@@ -1766,12 +1861,14 @@ PluginComponent {
     Component.onCompleted: {
         prevGenerateStaticWallpaper = generateStaticWallpaper
         Utils.migrateLegacySettings(store())
-        ready = true
         console.info("dux-lwpe-ng: Plugin starting...")
         discoverSteamPath()
         Utils.ensureNamedPlaylists(store())
         magickProbe.command = ["sh", "-c", "command -v magick >/dev/null 2>&1"]
         magickProbe.running = true
+        engineProbe.output = ""
+        engineProbe.command = ["linux-wallpaperengine", "--help"]
+        engineProbe.running = true
         const currentDir = root.screenshotDir()
         root._activeManagedDir = currentDir
         const legacyDir = root.legacyScreenshotDir()
@@ -1788,6 +1885,24 @@ PluginComponent {
     Process {
         id: magickProbe
         onExited: (code) => { haveMagick = (code === 0) }
+    }
+
+    Process {
+        id: engineProbe
+        property string output: ""
+
+        stdout: SplitParser {
+            onRead: (data) => {
+                engineProbe.output += data + "\n"
+            }
+        }
+
+        onExited: (code) => {
+            root.engineSupportsControl = code === 0 && engineProbe.output.indexOf("--control-socket") !== -1
+            root.ready = true
+            root.scanManagedWallpapers()
+            if (!root.folderMigrating) root.syncScenesWithData()
+        }
     }
 
     Process {

@@ -6,6 +6,10 @@ function buildCommandArgs(o) {
         args.push(o.assetsDir)
     }
 
+    if (o.noConfig) {
+        args.push("--no-config")
+    }
+
     if (o.screenMode === "span") {
         args.push("--screen-span")
     } else {

@@ -350,3 +350,71 @@ test('color property accepts hex, rgba and comma or space separated input', () =
     assert.equal(colors.parseColorInput('1, 2'), null)
     assert.equal(colors.parseColorInput(''), null)
 })
+
+function loadLiveSettings() {
+    const qml = fs.readFileSync(path.join(__dirname, '..', 'DuxLwpeNgPlugin.qml'), 'utf8')
+    const start = qml.indexOf('// BEGIN LiveSettings')
+    const end = qml.indexOf('// END LiveSettings')
+    assert.ok(start !== -1 && end > start, 'LiveSettings markers missing from DuxLwpeNgPlugin.qml')
+    const context = { Utils: loadScript('js/Utils.js') }
+    vm.createContext(context)
+    vm.runInContext(qml.slice(start, end), context)
+    return context
+}
+
+test('live settings patch only sends runtime-updatable engine keys', () => {
+    const { liveSettingsPatch } = loadLiveSettings()
+    const oldSettings = {
+        positionX: 0, brightness: 100, fps: 30, flipX: false, imageFilter: "", antialias: false, volume: 50
+    }
+    const newSettings = {
+        positionX: 25, brightness: 125, fps: 144, flipX: true, imageFilter: "lutx32_amber", antialias: true, volume: 80
+    }
+    const patch = liveSettingsPatch(oldSettings, newSettings)
+    assert.equal(patch.restart, false)
+    const map = {}
+    for (let i = 0; i < patch.args.length; i += 2) map[patch.args[i]] = patch.args[i + 1]
+    assert.deepEqual(map, {
+        position_x: '0.25',
+        brightness: '1.25',
+        fps: '144',
+        flip_x: 'true',
+        image_filter: 'lutx32_amber',
+        antialias: 'fxaa',
+        volume: '80'
+    })
+})
+
+test('live settings patch requests a restart for structural or scene-property changes', () => {
+    const { liveSettingsPatch } = loadLiveSettings()
+    for (const change of [
+        { scaling: 'fill' },
+        { silent: false },
+        { pauseOnTiledOnly: false },
+        { properties: { newproperty: true } },
+        { disableParticles: true }
+    ]) {
+        const patch = liveSettingsPatch({ scaling: 'default' }, Object.assign({ scaling: 'default' }, change))
+        assert.equal(patch.restart, true)
+    }
+})
+
+test('live settings patch ignores explicit defaults that match built-ins', () => {
+    const { liveSettingsPatch } = loadLiveSettings()
+    const patch = liveSettingsPatch({}, {
+        positionX: 0, flipX: false, brightness: 100, silent: true, pauseOnTiledOnly: true,
+        imageFilter: "", antialias: false, fps: 30, volume: 50, properties: {}
+    })
+    assert.equal(patch.restart, false)
+    assert.deepEqual(Array.from(patch.args), [])
+})
+
+test('plugin launches lwpe-ng without global config to keep per-scene settings authoritative', () => {
+    const { buildCommandArgs } = loadScript('js/CommandBuilder.js')
+    const base = {
+        screenMode: 'root', screenValue: 'eDP-1', sceneId: '3470764447',
+        settings: { silent: true, fps: 144 }
+    }
+    assert.ok(!buildCommandArgs(base).includes('--no-config'))
+    assert.ok(buildCommandArgs(Object.assign({}, base, { noConfig: true })).includes('--no-config'))
+})
