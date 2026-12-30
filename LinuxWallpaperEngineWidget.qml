@@ -189,7 +189,7 @@ PluginComponent {
                         text: "Open Settings"
                         onClicked: {
                             if (popout.closePopout) popout.closePopout()
-                            PopoutService.openSettingsWithTab("plugins")
+                            root.runAction("settings")
                         }
                     }
                 }

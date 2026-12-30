@@ -35,6 +35,8 @@ The settings page has four tabs. **Scene**, **Playlist**, and **Span** select th
 
 So if you have a scene configured and switch to the Span tab, the scene stops rendering and only span groups render — switch back to Scene and it returns. Nothing is erased; the tab just selects which type is active. The active rendering tab is remembered, so reopening settings highlights the same tab. (To run a single scene under the Span tab, make a 1-monitor span group.)
 
+The plugin also ships a standalone **Wallpaper Engine Settings** window (`LinuxWallpaperEngineSettingsWindow.qml`) that hosts the same page in its own floating window — open it with `dms ipc call linuxWallpaperEngine toggleSettings` (or from the DankBar widget popout). It exposes the same wallpaper picker, **Defaults** tab, and per-wallpaper **Overrides**.
+
 The **Scene** tab shows a large preview of the current scene. The **Playlist** and **Span** tabs show a table of the rotation's scenes (thumbnail + scene id + Properties + Overrides + Remove), with Browse and an add-by-ID field below.
 
 ### DankBar widget
@@ -142,6 +144,8 @@ dms ipc call linuxWallpaperEngine spanSet <sceneId> <groupId> # set a span group
 dms ipc call linuxWallpaperEngine spanPlaylistAdd <groupId> <id>    # add a scene to a span group's rotation
 dms ipc call linuxWallpaperEngine spanPlaylistRemove <groupId> <id> # remove a scene from a span group's rotation
 dms ipc call linuxWallpaperEngine spanPlaylistUse <name> <groupId>  # activate a named playlist on a span group
+dms ipc call linuxWallpaperEngine settings                  # open the standalone plugin settings window
+dms ipc call linuxWallpaperEngine toggleSettings            # toggle the standalone plugin settings window
 ```
 
 Quickshell's IPC matches argument counts exactly, so there is no optional-argument syntax — the "all monitors" and "one monitor" variants are separate commands. If a `<monitor>` belongs to a span group or inherits `*`, the right owner is resolved automatically.

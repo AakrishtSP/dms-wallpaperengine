@@ -49,6 +49,7 @@ PluginComponent {
     property bool haveMagick: false
     property bool paused: false
     property bool pickerOpen: false
+    property var _settingsWindow: null
 
     readonly property var steamPaths: Utils.steamWorkshopCandidates(StandardPaths.writableLocation(StandardPaths.HomeLocation).toString())
     property string steamWorkshopPath: steamPaths[0]
@@ -477,6 +478,29 @@ PluginComponent {
         if (!result.ok) return "ERROR: " + result.error
         console.info("LinuxWallpaperEngine: Removed scene", sceneId, "from span group", groupId)
         return "OK"
+    }
+
+    function openSettingsWindow() {
+        if (!root._settingsWindow) {
+            const component = Qt.createComponent("LinuxWallpaperEngineSettingsWindow.qml");
+            if (component.status !== Component.Ready) {
+                console.warn("LinuxWallpaperEngine: settings window failed:", component.errorString());
+                Quickshell.execDetached(["dms", "ipc", "call", "settings", "openWith", "plugin:linuxWallpaperEngine"]);
+                return;
+            }
+            root._settingsWindow = component.createObject(root);
+        }
+        if (root._settingsWindow) {
+            root._settingsWindow.activate();
+        }
+    }
+
+    function toggleSettingsWindow() {
+        if (root._settingsWindow && root._settingsWindow.visible) {
+            root._settingsWindow.visible = false;
+            return;
+        }
+        root.openSettingsWindow();
     }
 
     // Open (or retarget) the picker. An empty target means auto: the picker
@@ -980,6 +1004,14 @@ PluginComponent {
         function spanPlaylistAdd(groupId: string, sceneId: string): string { return root.addSceneToSpanGroup(groupId, sceneId) }
         function spanPlaylistRemove(groupId: string, sceneId: string): string { return root.removeSceneFromSpanGroup(groupId, sceneId) }
         function spanPlaylistUse(name: string, groupId: string): string { return root.useNamedPlaylist(name, "span:" + groupId) }
+        function settings(): string {
+            root.openSettingsWindow();
+            return "SETTINGS_OPENED";
+        }
+        function toggleSettings(): string {
+            root.toggleSettingsWindow();
+            return "SETTINGS_TOGGLED";
+        }
     }
 
     Component {
@@ -1241,6 +1273,11 @@ PluginComponent {
     Component.onDestruction: {
         console.info("LinuxWallpaperEngine: Plugin stopping, cleaning up processes")
         pluginService?.setGlobalVar(pluginId, "daemon", null)
+        if (root._settingsWindow) {
+            root._settingsWindow.visible = false;
+            root._settingsWindow.destroy();
+            root._settingsWindow = null;
+        }
 
         for (const key in processes) {
             if (processes[key]) {

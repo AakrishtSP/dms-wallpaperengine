@@ -13,6 +13,7 @@ import "js/Utils.js" as Utils
 PluginSettings {
     id: root
     pluginId: "linuxWallpaperEngine"
+    property bool showHeader: true
 
     property var monitors: Quickshell.screens.map(screen => screen.name)
     property string selectedMonitor: monitors.length > 0 ? monitors[0] : ""
@@ -141,12 +142,14 @@ PluginSettings {
     }
 
     StyledText {
+        visible: root.showHeader
         text: "Linux Wallpaper Engine"
         font.pixelSize: Theme.fontSizeLarge
         font.weight: Font.Bold
     }
 
     StyledText {
+        visible: root.showHeader
         text: "Animated wallpapers using Steam Workshop scenes"
         font.pixelSize: Theme.fontSizeMedium
         opacity: 0.7
