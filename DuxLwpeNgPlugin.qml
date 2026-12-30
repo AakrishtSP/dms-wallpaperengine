@@ -2,6 +2,7 @@ import QtCore
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
 import Quickshell.Services.UPower
 import qs.Common
 import qs.Services
@@ -39,6 +40,7 @@ PluginComponent {
     // Runtime-only state (not persisted, safe to assign imperatively)
     property var processes: ({})
     property var launchSettings: ({})
+    property var launchScenes: ({})
     property var launchSignatures: ({})
     property var playlistIndices: ({})
     property var pendingLaunches: ({})
@@ -60,6 +62,7 @@ PluginComponent {
     property bool paused: false
     property bool pickerOpen: false
     property var _settingsWindow: null
+    property string _settingsWorkspaceKey: ""
     property string _activeManagedDir: ""
     property bool folderMigrating: false
     property var _pendingFolderMove: null
@@ -236,7 +239,7 @@ PluginComponent {
     }
 
     // BEGIN LiveSettings
-    function liveSettingsPatch(oldSettings, newSettings) {
+    function liveSettingsPatch(oldSettings, newSettings, ignoreProperties, ignoreScaling) {
         const old = oldSettings || {}
         const cur = newSettings || {}
         const defaults = {
@@ -257,17 +260,22 @@ PluginComponent {
             "imageFilter", "filterStrength", "brightness", "contrast", "saturation", "hueShift",
             "fps", "volume", "disableMouse", "disableParallax"
         ]
+        const ignoredKeys = ["screenshotDelay"]
         const restartKeys = [
-            "scaling", "hwdec", "silent", "screenshotDelay", "disableParticles",
+            "scaling", "hwdec", "silent", "disableParticles",
             "noFullscreenPause", "fullscreenPauseOnlyActive", "pauseOnAnyWindow", "pauseOnTiledOnly",
             "noAutoMute", "noAudioProcessing"
         ]
         function restartSignature(settings) {
             const signature = {}
-            for (const key of restartKeys) signature[key] = val(settings, key)
-            signature.properties = settings.properties || {}
+            for (const key of restartKeys) {
+                if (ignoreScaling && key === "scaling") continue
+                signature[key] = val(settings, key)
+            }
+            signature.properties = ignoreProperties ? {} : (settings.properties || {})
             for (const key of Object.keys(settings)) {
-                if (restartKeys.indexOf(key) === -1 && liveKeys.indexOf(key) === -1 && key !== "properties")
+                if (restartKeys.indexOf(key) === -1 && liveKeys.indexOf(key) === -1
+                        && key !== "properties" && ignoredKeys.indexOf(key) === -1)
                     signature["extra:" + key] = settings[key]
             }
             return signature
@@ -301,6 +309,10 @@ PluginComponent {
         change("disableMouse", "disable_mouse", boolString)
         change("disableParallax", "disable_parallax", boolString)
         return { restart: false, args: args }
+    }
+
+    function sceneSettingsPatch(oldSettings, newSettings) {
+        return liveSettingsPatch(oldSettings, newSettings, true, true)
     }
     // END LiveSettings
 
@@ -929,7 +941,6 @@ PluginComponent {
         }
         root.saveKey("monitorScenes", scenes)
         if (root.activeType !== "scene") root.saveKey("activeType", "scene")
-        root.stopAllOutputs()
     }
 
     function discoverSteamPath() {
@@ -978,7 +989,6 @@ PluginComponent {
             saveKey("activeType", "scene")
         }
         console.info("dux-lwpe-ng: Applying scene", sceneId, "to", target)
-        stopAllOutputs()
         return "OK"
     }
 
@@ -994,7 +1004,6 @@ PluginComponent {
         saveKey("monitorScenes", scenes)
         saveKey("activeType", "scene")
         console.info("dux-lwpe-ng: Applying scene", sceneId, "to all monitors (cleared per-monitor overrides)")
-        stopAllOutputs()
         return "OK"
     }
 
@@ -1054,7 +1063,35 @@ PluginComponent {
         return "OK"
     }
 
+    function currentSettingsWorkspaceKey() {
+        if (typeof CompositorService === "undefined" || !CompositorService.isHyprland)
+            return ""
+        let special = ""
+        try {
+            special = CompositorService.hyprlandVisibleSpecialWorkspaceOnScreen(
+                CompositorService.getFocusedScreenName()) || ""
+        } catch (e) {}
+        if (special !== "")
+            return "special:" + special
+        let normal = ""
+        try {
+            if (typeof Hyprland !== "undefined" && Hyprland.focusedWorkspace)
+                normal = String(Hyprland.focusedWorkspace.name || Hyprland.focusedWorkspace.id || "")
+        } catch (e) {}
+        return "normal:" + normal
+    }
+
+    function destroySettingsWindow() {
+        root.destroySettingsWindow();
+        root._settingsWorkspaceKey = "";
+    }
+
     function openSettingsWindow() {
+        const workspaceKey = root.currentSettingsWorkspaceKey();
+        if (root._settingsWindow && root._settingsWorkspaceKey !== "" && workspaceKey !== ""
+                && root._settingsWorkspaceKey !== workspaceKey) {
+            root.destroySettingsWindow();
+        }
         if (!root._settingsWindow) {
             const component = Qt.createComponent("DuxLwpeNgSettingsWindow.qml?v=" + Date.now());
             if (component.status !== Component.Ready) {
@@ -1063,14 +1100,27 @@ PluginComponent {
                 return;
             }
             root._settingsWindow = component.createObject(root);
+            if (!root._settingsWindow) {
+                console.warn("dux-lwpe-ng: settings window could not be created");
+                Quickshell.execDetached(["dms", "ipc", "call", "settings", "openWith", "plugin:dux-lwpe-ng"]);
+                return;
+            }
+            root._settingsWorkspaceKey = workspaceKey;
         }
-        if (root._settingsWindow) {
-            root._settingsWindow.activate();
-        }
+        root._settingsWindow.activate();
     }
 
     function toggleSettingsWindow() {
         if (root._settingsWindow && root._settingsWindow.visible) {
+            const workspaceKey = root.currentSettingsWorkspaceKey();
+            if (root._settingsWorkspaceKey !== "" && workspaceKey !== ""
+                    && root._settingsWorkspaceKey !== workspaceKey) {
+                // The window is on a workspace (for example a hidden Hyprland special workspace)
+                // that is no longer visible; recreate it on the current workspace instead of hiding it.
+                root.destroySettingsWindow();
+                root.openSettingsWindow();
+                return;
+            }
             root._settingsWindow.visible = false;
             return;
         }
@@ -1194,11 +1244,15 @@ PluginComponent {
             }
 
             const oldProc = processes[o.key]
-            const oldSceneId = oldProc ? oldProc.sceneId : ""
-            const oldSettings = (oldProc && oldProc.sceneId === oldSceneId)
+            const oldSceneId = oldProc ? (root.launchScenes[o.key] || oldProc.sceneId) : ""
+            const oldSettings = (oldProc && oldSceneId !== "")
                 ? (root.launchSettings[o.key] || oldProc.settings) : null
             const sceneChanged = sceneId !== oldSceneId
             const settingsChanged = !Utils.deepEqual(settings || {}, oldSettings || {})
+            const propertiesChanged = !!oldSettings
+                && !Utils.deepEqual((oldSettings && oldSettings.properties) || {}, settings.properties || {})
+            const scalingChanged = !!oldSettings
+                && ((oldSettings.scaling || "default") !== (settings.scaling || "default"))
             const forceNoAudioChanged = oldProc ? (!!oldProc.forceNoAudio !== !!forceNoAudio) : false
             // screen args changed (span monitor set changed, or span<->single degrade on hotplug): same output key, so re-launch or the wrong-mode process keeps running
             const oldSig = launchSignatures[o.key] || null
@@ -1206,8 +1260,13 @@ PluginComponent {
             const screenArgsChanged = !Utils.deepEqual(oldSig || {}, newSig)
             const processNotRunning = !oldProc
             const isPending = pendingLaunches[o.key] || pendingKillers[o.key]
-            const livePatch = (root.engineSupportsControl && oldProc && settingsChanged && !sceneChanged
+            const sceneUpdateNeeded = sceneChanged || propertiesChanged || scalingChanged
+            const scenePatch = (root.engineSupportsControl && oldProc && sceneUpdateNeeded
                 && !forceNoAudioChanged && !screenArgsChanged && !isPending)
+                ? root.sceneSettingsPatch(oldSettings, settings) : null
+            const liveSceneUpdate = sceneUpdateNeeded && !!scenePatch && !scenePatch.restart
+            const livePatch = (root.engineSupportsControl && oldProc && settingsChanged && !sceneChanged
+                && !propertiesChanged && !scalingChanged && !forceNoAudioChanged && !screenArgsChanged && !isPending)
                 ? root.liveSettingsPatch(oldSettings, settings) : null
 
             // Static fallback (used while paused / behind lock screen): generate one screenshot
@@ -1234,10 +1293,24 @@ PluginComponent {
                 root.staticSignatures = sigs
             }
 
-            const needsRestart = sceneChanged || processNotRunning || forceNoAudioChanged || screenArgsChanged
-                || (settingsChanged && (!livePatch || livePatch.restart))
+            const needsRestart = processNotRunning || forceNoAudioChanged || screenArgsChanged
+                || (sceneUpdateNeeded ? !liveSceneUpdate : (settingsChanged && (!livePatch || livePatch.restart)))
             if (needsRestart && !isPending && !shouldPauseWallpaper) {
                 launchOutput(o, sceneId, forceNoAudio)
+            } else if (liveSceneUpdate && !isPending) {
+                if (!shouldPauseWallpaper && oldProc) {
+                    const pid = oldProc.processId
+                    if (pid !== undefined && pid > 0) {
+                        const background = Utils.resolveBgArg(sceneId, root.backgroundsDir)
+                        const args = [background, JSON.stringify(settings.properties || {}),
+                            String(settings.scaling || "default")].concat(scenePatch.args || [])
+                        Quickshell.execDetached(root.controlArguments(pid, "scene", args))
+                        root.launchSettings[o.key] = settings
+                        root.launchScenes[o.key] = sceneId
+                    } else {
+                        launchOutput(o, sceneId, forceNoAudio)
+                    }
+                }
             } else if (settingsChanged && livePatch && !livePatch.restart) {
                 if (livePatch.args.length === 0) {
                     root.launchSettings[o.key] = settings
@@ -1279,6 +1352,7 @@ PluginComponent {
 
         processes[key] = weProc
         launchSettings[key] = settings
+        launchScenes[key] = sceneId
         launchSignatures[key] = newSig
         weProc.running = true
         processStartTimes[key] = Date.now()
@@ -1442,6 +1516,7 @@ PluginComponent {
             delete processes[key]
         }
         delete launchSettings[key]
+        delete launchScenes[key]
 
         const oldSig = launchSignatures[key] || null
         if (!oldSig) {
@@ -1477,6 +1552,7 @@ PluginComponent {
         delete pendingKillers[key]
         delete launchSignatures[key]
         delete launchSettings[key]
+        delete launchScenes[key]
         delete processStartTimes[key]
         delete crashCounts[key]
     }
@@ -1542,6 +1618,7 @@ PluginComponent {
         }
         launchSignatures = ({})
         launchSettings = ({})
+        launchScenes = ({})
         pendingLaunches = ({})
         pendingKillers = ({})
         processStartTimes = ({})
@@ -1638,7 +1715,7 @@ PluginComponent {
         if (outputs.length === 0) return "No wallpapers active"
         return outputs.map(o => {
             const proc = processes[o.key]
-            const sceneId = proc ? proc.sceneId : ownerCurrentScene(o.owner, false)
+            const sceneId = proc ? (root.launchScenes[o.key] || proc.sceneId) : ownerCurrentScene(o.owner, false)
             const label = o.kind === "span" ? ("span[" + o.monitors.join(",") + "]") : o.monitors[0]
             const playlistName = (pluginData.activePlaylistNames || {})[o.owner]
             return label + ": " + (sceneId || "none") + (playlistName ? " (playlist: " + playlistName + ")" : "")
@@ -1770,6 +1847,7 @@ PluginComponent {
                     delete root.processes[outputKey]
                     delete root.launchSignatures[outputKey]
                     delete root.launchSettings[outputKey]
+                    delete root.launchScenes[outputKey]
                     const started = root.processStartTimes[outputKey]
                     delete root.processStartTimes[outputKey]
                     const uptimeMs = started !== undefined ? Date.now() - started : 60000

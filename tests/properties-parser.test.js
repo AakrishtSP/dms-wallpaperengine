@@ -399,6 +399,26 @@ test('live settings patch requests a restart for structural or scene-property ch
     }
 })
 
+test('scene settings patch ignores property changes but still reports restart/live differences', () => {
+    const { sceneSettingsPatch } = loadLiveSettings()
+    const live = sceneSettingsPatch(
+        { properties: { newproperty: true }, brightness: 100 },
+        { properties: { newproperty: false }, brightness: 120, positionX: 10 }
+    )
+    assert.equal(live.restart, false)
+    const map = {}
+    for (let i = 0; i < live.args.length; i += 2) map[live.args[i]] = live.args[i + 1]
+    assert.deepEqual(map, { brightness: '1.2', position_x: '0.1' })
+    const scalingOnly = sceneSettingsPatch({ scaling: 'fill' }, { scaling: 'fit' })
+    assert.equal(scalingOnly.restart, false)
+    assert.deepEqual(Array.from(scalingOnly.args), [])
+    const restart = sceneSettingsPatch(
+        { properties: { newproperty: true }, silent: true },
+        { properties: { newproperty: false }, silent: false }
+    )
+    assert.equal(restart.restart, true)
+})
+
 test('live settings patch ignores explicit defaults that match built-ins', () => {
     const { liveSettingsPatch } = loadLiveSettings()
     const patch = liveSettingsPatch({}, {
