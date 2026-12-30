@@ -69,10 +69,10 @@ PluginComponent {
     onShouldPauseWallpaperChanged: {
         if (!ready) return
         if (shouldPauseWallpaper) {
-            console.info("LinuxWallpaperEngine: Pausing wallpapers (power state change)")
+            console.info("dux-lwpe-ng: Pausing wallpapers (power state change)")
             pauseOutputs()
         } else {
-            console.info("LinuxWallpaperEngine: Resuming wallpapers (power state change)")
+            console.info("dux-lwpe-ng: Resuming wallpapers (power state change)")
             resumeOutputs()
         }
     }
@@ -416,7 +416,7 @@ PluginComponent {
         root.sceneImages = images
         root.ensureManagedFolderRegistered()
         if (changed) {
-            console.info("LinuxWallpaperEngine: Installed scenes:", scenes.join(",") || "(none)")
+            console.info("dux-lwpe-ng: Installed scenes:", scenes.join(",") || "(none)")
             root.cleanupMissingScenes()
         }
         root.repairManagedDmsWallpapers()
@@ -434,7 +434,7 @@ PluginComponent {
                 "hidden": false,
                 "appearance": ""
             }]))
-            console.info("LinuxWallpaperEngine: Registered DMS wallpaper folder", dir)
+            console.info("dux-lwpe-ng: Registered DMS wallpaper folder", dir)
         } else if (existing.recursive) {
             SessionData.set("wallpaperFolders", folders.map(f => f && f.path === dir ? Object.assign({}, f, { "recursive": false }) : f))
         }
@@ -530,7 +530,7 @@ PluginComponent {
             if (!anyPlaylist) root.saveKey("activeType", "scene")
         }
         if (namedChanged || playlistsChanged || groupsChanged || activeNamesChanged || scenesChanged) {
-            console.info("LinuxWallpaperEngine: Cleaned up unsubscribed scenes")
+            console.info("dux-lwpe-ng: Cleaned up unsubscribed scenes")
         }
     }
 
@@ -647,7 +647,7 @@ PluginComponent {
                 (pluginData.monitorScenes || {})["*"] === sceneId &&
                 !root.hasPerMonitorSceneOverrides()
             if (already) return
-            console.info("LinuxWallpaperEngine: DMS selected scene", sceneId, "for all monitors")
+            console.info("dux-lwpe-ng: DMS selected scene", sceneId, "for all monitors")
             root.setSceneForAllMonitors(sceneId)
             return
         }
@@ -666,7 +666,7 @@ PluginComponent {
 
         const scenes = Object.assign({}, pluginData.monitorScenes || {})
         for (const change of changes) {
-            console.info("LinuxWallpaperEngine: DMS selected scene", change.sceneId, "for", change.monitor)
+            console.info("dux-lwpe-ng: DMS selected scene", change.sceneId, "for", change.monitor)
             scenes[change.monitor] = change.sceneId
         }
         root.saveKey("monitorScenes", scenes)
@@ -719,7 +719,7 @@ PluginComponent {
             saveKey("monitorScenes", scenes)
             saveKey("activeType", "scene")
         }
-        console.info("LinuxWallpaperEngine: Applying scene", sceneId, "to", target)
+        console.info("dux-lwpe-ng: Applying scene", sceneId, "to", target)
         stopAllOutputs()
         return "OK"
     }
@@ -735,7 +735,7 @@ PluginComponent {
         for (const monitor of connectedMonitors()) delete scenes[monitor]
         saveKey("monitorScenes", scenes)
         saveKey("activeType", "scene")
-        console.info("LinuxWallpaperEngine: Applying scene", sceneId, "to all monitors (cleared per-monitor overrides)")
+        console.info("dux-lwpe-ng: Applying scene", sceneId, "to all monitors (cleared per-monitor overrides)")
         stopAllOutputs()
         return "OK"
     }
@@ -743,28 +743,28 @@ PluginComponent {
     function createNamedPlaylist(name) {
         const result = Utils.createNamedPlaylist(store(), name, { intervalMinutes: defaultIntervalMinutes(), shuffle: defaultShuffle() })
         if (!result.ok) return "ERROR: " + result.error
-        console.info("LinuxWallpaperEngine: Created playlist", String(name).trim())
+        console.info("dux-lwpe-ng: Created playlist", String(name).trim())
         return "OK"
     }
 
     function deleteNamedPlaylist(name) {
         const result = Utils.deleteNamedPlaylist(store(), name)
         if (!result.ok) return "ERROR: " + result.error
-        console.info("LinuxWallpaperEngine: Deleted playlist", name)
+        console.info("dux-lwpe-ng: Deleted playlist", name)
         return "OK"
     }
 
     function addSceneToNamedPlaylist(sceneId, name) {
         const result = Utils.addSceneToNamedPlaylist(store(), sceneId, name)
         if (!result.ok) return "ERROR: " + result.error
-        console.info("LinuxWallpaperEngine: Added scene", sceneId, "to playlist", name)
+        console.info("dux-lwpe-ng: Added scene", sceneId, "to playlist", name)
         return "OK"
     }
 
     function removeSceneFromNamedPlaylist(sceneId, name) {
         const result = Utils.removeSceneFromNamedPlaylist(store(), sceneId, name)
         if (!result.ok) return "ERROR: " + result.error
-        console.info("LinuxWallpaperEngine: Removed scene", sceneId, "from playlist", name)
+        console.info("dux-lwpe-ng: Removed scene", sceneId, "from playlist", name)
         return "OK"
     }
 
@@ -778,30 +778,30 @@ PluginComponent {
         const target = resolveOwnerArg(monitorArg)
         const result = Utils.useNamedPlaylistForOwner(store(), name, target)
         if (!result.ok) return "ERROR: " + result.error
-        console.info("LinuxWallpaperEngine: Using playlist", name, "for", target)
+        console.info("dux-lwpe-ng: Using playlist", name, "for", target)
         return "OK"
     }
 
     function addSceneToSpanGroup(groupId, sceneId) {
         const result = Utils.addSceneToSpanGroup(store(), groupId, sceneId)
         if (!result.ok) return "ERROR: " + result.error
-        console.info("LinuxWallpaperEngine: Added scene", sceneId, "to span group", groupId)
+        console.info("dux-lwpe-ng: Added scene", sceneId, "to span group", groupId)
         return "OK"
     }
 
     function removeSceneFromSpanGroup(groupId, sceneId) {
         const result = Utils.removeSceneFromSpanGroup(store(), groupId, sceneId)
         if (!result.ok) return "ERROR: " + result.error
-        console.info("LinuxWallpaperEngine: Removed scene", sceneId, "from span group", groupId)
+        console.info("dux-lwpe-ng: Removed scene", sceneId, "from span group", groupId)
         return "OK"
     }
 
     function openSettingsWindow() {
         if (!root._settingsWindow) {
-            const component = Qt.createComponent("LinuxWallpaperEngineSettingsWindow.qml");
+            const component = Qt.createComponent("DuxLwpeNgSettingsWindow.qml");
             if (component.status !== Component.Ready) {
-                console.warn("LinuxWallpaperEngine: settings window failed:", component.errorString());
-                Quickshell.execDetached(["dms", "ipc", "call", "settings", "openWith", "plugin:linuxWallpaperEngine"]);
+                console.warn("dux-lwpe-ng: settings window failed:", component.errorString());
+                Quickshell.execDetached(["dms", "ipc", "call", "settings", "openWith", "plugin:dux-lwpe-ng"]);
                 return;
             }
             root._settingsWindow = component.createObject(root);
@@ -1069,7 +1069,7 @@ PluginComponent {
             return
         }
         for (const m of output.monitors) {
-            console.info("LinuxWallpaperEngine: Set static fallback on", m, "to", screenshotPath)
+            console.info("dux-lwpe-ng: Set static fallback on", m, "to", screenshotPath)
             root.setDmsMonitorWallpaper(m, screenshotPath, true)
         }
     }
@@ -1117,7 +1117,7 @@ PluginComponent {
     function applySpanScreenshot(spanPath, monitors, sceneId) {
         root.ensureDmsPerMonitorWallpaper()
         if (!haveMagick) {
-            console.warn("LinuxWallpaperEngine: magick not found; applying full span screenshot per monitor")
+            console.warn("dux-lwpe-ng: magick not found; applying full span screenshot per monitor")
             for (const m of monitors) {
                 root.setDmsMonitorWallpaper(m, spanPath, true)
             }
@@ -1305,12 +1305,12 @@ PluginComponent {
         if (ready) {
             stopAllOutputs()
             ready = false
-            console.info("LinuxWallpaperEngine: Toggled OFF")
+            console.info("dux-lwpe-ng: Toggled OFF")
         } else {
             prevGenerateStaticWallpaper = generateStaticWallpaper
             ready = true
             syncScenesWithData()
-            console.info("LinuxWallpaperEngine: Toggled ON")
+            console.info("dux-lwpe-ng: Toggled ON")
         }
     }
 
@@ -1369,7 +1369,7 @@ PluginComponent {
     // Quickshell's IpcHandler matches arg count exactly (no optional args), so each
     // "all monitors" vs "one monitor" form needs its own function.
     IpcHandler {
-        target: "linuxWallpaperEngine"
+        target: "dux-lwpe-ng"
 
         function next(): string { return root.ipcAdvance("", 1) }
         function prev(): string { return root.ipcAdvance("", -1) }
@@ -1469,7 +1469,7 @@ PluginComponent {
 
             onExited: (code) => {
                 if (code !== 0) {
-                    console.warn("LinuxWallpaperEngine: Process exited with code:", code, "for scene", sceneId, "on", screenValue)
+                    console.warn("dux-lwpe-ng: Process exited with code:", code, "for scene", sceneId, "on", screenValue)
                 }
                 // Only treat this as an unexpected death while we are still the
                 // registered process for this output (replacement and teardown
@@ -1487,7 +1487,7 @@ PluginComponent {
                         root.crashCounts[outputKey] = (root.crashCounts[outputKey] || 0) + 1
                     }
                     if (root.crashCounts[outputKey] >= 3) {
-                        console.warn("LinuxWallpaperEngine: scene", sceneId, "on", screenValue, "crashed 3 times in a row; not restarting")
+                        console.warn("dux-lwpe-ng: scene", sceneId, "on", screenValue, "crashed 3 times in a row; not restarting")
                     } else if (root.ready && !root.shouldPauseWallpaper) {
                         processRestartTimer.restart()
                     }
@@ -1580,7 +1580,7 @@ PluginComponent {
                 } else {
                     for (const m of monitors) {
                         if (!root.ready || root.sceneForMonitorDms(m) !== sceneId) continue
-                        console.info("LinuxWallpaperEngine: Set wp on", m, "to", screenshotPath)
+                        console.info("dux-lwpe-ng: Set wp on", m, "to", screenshotPath)
                         root.setDmsMonitorWallpaper(m, screenshotPath, true)
                     }
                 }
@@ -1593,7 +1593,7 @@ PluginComponent {
         prevGenerateStaticWallpaper = generateStaticWallpaper
         Utils.migrateLegacySettings(store())
         ready = true
-        console.info("LinuxWallpaperEngine: Plugin starting...")
+        console.info("dux-lwpe-ng: Plugin starting...")
         discoverSteamPath()
         Utils.ensureNamedPlaylists(store())
         magickProbe.command = ["sh", "-c", "command -v magick >/dev/null 2>&1"]
@@ -1724,7 +1724,7 @@ PluginComponent {
     }
 
     Component.onDestruction: {
-        console.info("LinuxWallpaperEngine: Plugin stopping, cleaning up processes")
+        console.info("dux-lwpe-ng: Plugin stopping, cleaning up processes")
         pluginService?.setGlobalVar(pluginId, "daemon", null)
         if (root._settingsWindow) {
             root._settingsWindow.visible = false;

@@ -15,7 +15,7 @@ DashTabComponent {
 
     property var targetScreen: null
     readonly property string screenName: targetScreen ? targetScreen.name : "*"
-    // published by LinuxWallpaperEnginePlugin.qml; null while the daemon is not running
+    // published by DuxLwpeNgPlugin.qml; null while the daemon is not running
     readonly property var daemon: pluginService ? pluginService.getGlobalVar(pluginId, "daemon", null) : null
     readonly property string sceneSource: daemon ? (daemon.backgroundsDir || daemon.steamWorkshopPath) : ""
     readonly property string currentSceneId: daemon ? daemon.ownerCurrentScene(daemon.resolveOwner(screenName) || screenName, false) : ""
@@ -82,7 +82,7 @@ DashTabComponent {
                 anchors.right: pickerButton.left
                 anchors.rightMargin: Theme.spacingM
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.daemon ? root.daemon.targetSummary(root.screenName) : "Linux Wallpaper Engine is not running"
+                text: root.daemon ? root.daemon.targetSummary(root.screenName) : "dux-lwpe-ng is not running"
                 font.pixelSize: Theme.fontSizeMedium
                 elide: Text.ElideRight
                 maximumLineCount: 2

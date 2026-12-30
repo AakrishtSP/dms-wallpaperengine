@@ -1,8 +1,8 @@
-# DMS-WallpaperEngine
+# dux-lwpe-ng
 
 A [DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShell) plugin for [linux-wallpaperengine](https://github.com/Almamu/linux-wallpaperengine), with extra integration for [lwpe-ng](https://github.com/AakrishtSP/lwpe-ng).
 
-![dms-wallpaperengine Screenshot](screenshot.png)
+![dux-lwpe-ng Screenshot](screenshot.png)
 
 ## Installation
 
@@ -14,15 +14,17 @@ A [DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShell) plugin f
 2. Go to Plugins tab
 3. Click Browse
 4. Click "Show 3rd Party Plugins" and confirm.
-5. Search for Linux Wallpaper Engine
+5. Search for dux-lwpe-ng
 
 ### Manual Installation
 ```bash
 # Copy plugin to DMS plugins directory (create it if it doesn't exist)
-cp -r LinuxWallpaperEngine ~/.config/DankMaterialShell/plugins/
+cp -r . ~/.config/dms/plugins/dux-lwpe-ng
 
 # Enable in DMS settings under Plugins tab.
 ```
+
+When upgrading from the old plugin id `linuxWallpaperEngine`, copy its `plugin_settings.json` entry to the new `dux-lwpe-ng` key (and update binds/widget references to the `dux-lwpe-ng` IPC target) to keep existing configuration.
 
 ## Features
 
@@ -35,12 +37,12 @@ The settings page has four tabs. **Scene**, **Playlist**, and **Span** select th
 
 So if you have a scene configured and switch to the Span tab, the scene stops rendering and only span groups render — switch back to Scene and it returns. Nothing is erased; the tab just selects which type is active. The active rendering tab is remembered, so reopening settings highlights the same tab. (To run a single scene under the Span tab, make a 1-monitor span group.)
 
-The plugin also ships a standalone **Wallpaper Engine Settings** window (`LinuxWallpaperEngineSettingsWindow.qml`) that hosts the same page in its own floating window — open it with `dms ipc call linuxWallpaperEngine toggleSettings` (or from the DankBar widget popout). It exposes the same wallpaper picker, **Defaults** tab, and per-wallpaper **Overrides**.
+The plugin also ships a standalone **dux-lwpe-ng Settings** window (`DuxLwpeNgSettingsWindow.qml`) that hosts the same page in its own floating window — open it with `dms ipc call dux-lwpe-ng toggleSettings` (or from the DankBar widget popout). It exposes the same wallpaper picker, **Defaults** tab, and per-wallpaper **Overrides**.
 
 The **Scene** tab shows a large preview of the current scene. The **Playlist** and **Span** tabs show a table of the rotation's scenes (thumbnail + scene id + Properties + Overrides + Remove), with Browse and an add-by-ID field below.
 
 ### DankBar widget
-The plugin registers a **Wallpaper Engine** DankBar widget (`dankbar-widget`) — add it from DankBar's widget picker. The bar pill shows the current scene title, and clicking it opens a popout with Previous / Next / Random rotation controls, Browse Wallpapers, and Open Settings.
+The plugin registers a **dux-lwpe-ng** DankBar widget (`dankbar-widget`) — add it from DankBar's widget picker. The bar pill shows the current scene title, and clicking it opens a popout with Previous / Next / Random rotation controls, Browse Wallpapers, and Open Settings.
 
 ### Default flags and per-wallpaper overrides
 Render settings have exactly two layers:
@@ -70,7 +72,7 @@ Crash recovery: if a wallpaper process dies unexpectedly it is restarted after 2
 ### Settings layers
 Default Flags provide the base flags; per-wallpaper overrides handle scene-specific tuning. **Scene Properties** (`--set-property`) remain per-scene since those values are intrinsic to the wallpaper's content.
 
-**Playlist interval can be set to 0** for manual/IPC-only scene swapping (the rotation only advances when you call `dms ipc call linuxWallpaperEngine next|prev|random`).
+**Playlist interval can be set to 0** for manual/IPC-only scene swapping (the rotation only advances when you call `dms ipc call dux-lwpe-ng next|prev|random`).
 
 ### All Monitors default (`*`)
 The Monitor dropdown includes an **All Monitors (`*`)** option for choosing a default scene for monitors without their own scene config. Render settings are global on the **Defaults** tab and per-wallpaper via **Overrides**.
@@ -125,33 +127,33 @@ When **Generate Static Fallback** is enabled (Defaults tab), the plugin keeps th
 ### IPC commands & keyboard shortcuts
 Plugin on/off is built into DMS for every plugin:
 ```bash
-dms ipc call plugins toggle linuxWallpaperEngine
+dms ipc call plugins toggle dux-lwpe-ng
 ```
 
-Scene rotation is exposed by this plugin under the `linuxWallpaperEngine` IPC target:
+Scene rotation is exposed by this plugin under the `dux-lwpe-ng` IPC target:
 ```bash
-dms ipc call linuxWallpaperEngine next                      # advance (all monitors)
-dms ipc call linuxWallpaperEngine prev                      # previous (all monitors)
-dms ipc call linuxWallpaperEngine random                    # random scene (all monitors)
-dms ipc call linuxWallpaperEngine nextMonitor <monitor>     # same as above but targeted monitor
-dms ipc call linuxWallpaperEngine prevMonitor <monitor>     # same as above but targeted monitor
-dms ipc call linuxWallpaperEngine randomMonitor <monitor>   # same as above but targeted monitor
-dms ipc call linuxWallpaperEngine set <sceneId> <monitor>   # set a scene on a monitor ("*" = all monitors without their own)
-dms ipc call linuxWallpaperEngine list                      # show active wallpaper per monitor/group
-dms ipc call linuxWallpaperEngine picker                    # toggle the picker (targets the monitor it opens on)
-dms ipc call linuxWallpaperEngine pickerMonitor <monitor>   # toggle the picker for one monitor ("*" = all monitors)
-dms ipc call linuxWallpaperEngine playlistCreate <name>     # create an empty named playlist
-dms ipc call linuxWallpaperEngine playlistDelete <name>     # delete a named playlist (Default is protected)
-dms ipc call linuxWallpaperEngine playlistAdd <name> <id>   # add a scene to a named playlist
-dms ipc call linuxWallpaperEngine playlistRemove <name> <id> # remove a scene from a named playlist
-dms ipc call linuxWallpaperEngine playlistUse <name> <monitor> # activate a named playlist on a monitor ("*") or span group ("span:<id>")
-dms ipc call linuxWallpaperEngine spanList                  # list span groups (id, monitors, scene, playlist size)
-dms ipc call linuxWallpaperEngine spanSet <sceneId> <groupId> # set a span group's static scene (switches to span mode)
-dms ipc call linuxWallpaperEngine spanPlaylistAdd <groupId> <id>    # add a scene to a span group's rotation
-dms ipc call linuxWallpaperEngine spanPlaylistRemove <groupId> <id> # remove a scene from a span group's rotation
-dms ipc call linuxWallpaperEngine spanPlaylistUse <name> <groupId>  # activate a named playlist on a span group
-dms ipc call linuxWallpaperEngine settings                  # open the standalone plugin settings window
-dms ipc call linuxWallpaperEngine toggleSettings            # toggle the standalone plugin settings window
+dms ipc call dux-lwpe-ng next                      # advance (all monitors)
+dms ipc call dux-lwpe-ng prev                      # previous (all monitors)
+dms ipc call dux-lwpe-ng random                    # random scene (all monitors)
+dms ipc call dux-lwpe-ng nextMonitor <monitor>     # same as above but targeted monitor
+dms ipc call dux-lwpe-ng prevMonitor <monitor>     # same as above but targeted monitor
+dms ipc call dux-lwpe-ng randomMonitor <monitor>   # same as above but targeted monitor
+dms ipc call dux-lwpe-ng set <sceneId> <monitor>   # set a scene on a monitor ("*" = all monitors without their own)
+dms ipc call dux-lwpe-ng list                      # show active wallpaper per monitor/group
+dms ipc call dux-lwpe-ng picker                    # toggle the picker (targets the monitor it opens on)
+dms ipc call dux-lwpe-ng pickerMonitor <monitor>   # toggle the picker for one monitor ("*" = all monitors)
+dms ipc call dux-lwpe-ng playlistCreate <name>     # create an empty named playlist
+dms ipc call dux-lwpe-ng playlistDelete <name>     # delete a named playlist (Default is protected)
+dms ipc call dux-lwpe-ng playlistAdd <name> <id>   # add a scene to a named playlist
+dms ipc call dux-lwpe-ng playlistRemove <name> <id> # remove a scene from a named playlist
+dms ipc call dux-lwpe-ng playlistUse <name> <monitor> # activate a named playlist on a monitor ("*") or span group ("span:<id>")
+dms ipc call dux-lwpe-ng spanList                  # list span groups (id, monitors, scene, playlist size)
+dms ipc call dux-lwpe-ng spanSet <sceneId> <groupId> # set a span group's static scene (switches to span mode)
+dms ipc call dux-lwpe-ng spanPlaylistAdd <groupId> <id>    # add a scene to a span group's rotation
+dms ipc call dux-lwpe-ng spanPlaylistRemove <groupId> <id> # remove a scene from a span group's rotation
+dms ipc call dux-lwpe-ng spanPlaylistUse <name> <groupId>  # activate a named playlist on a span group
+dms ipc call dux-lwpe-ng settings                  # open the standalone plugin settings window
+dms ipc call dux-lwpe-ng toggleSettings            # toggle the standalone plugin settings window
 ```
 
 Quickshell's IPC matches argument counts exactly, so there is no optional-argument syntax — the "all monitors" and "one monitor" variants are separate commands. If a `<monitor>` belongs to a span group or inherits `*`, the right owner is resolved automatically.
@@ -160,15 +162,15 @@ DMS does not define shortcuts itself. Bind these in your window manager config:
 
 **Hyprland** (`~/.config/hypr/hyprland.conf`):
 ```ini
-bind = SUPER, W, exec, dms ipc call plugins toggle linuxWallpaperEngine
-bind = SUPER, N, exec, dms ipc call linuxWallpaperEngine next
-bind = SUPER SHIFT, N, exec, dms ipc call linuxWallpaperEngine prev
+bind = SUPER, W, exec, dms ipc call plugins toggle dux-lwpe-ng
+bind = SUPER, N, exec, dms ipc call dux-lwpe-ng next
+bind = SUPER SHIFT, N, exec, dms ipc call dux-lwpe-ng prev
 ```
 
 **Niri** (`~/.config/niri/config.kdl`):
 ```kdl
-Mod+W { spawn "sh" "-c" "dms ipc call plugins toggle linuxWallpaperEngine"; }
-Mod+N { spawn "sh" "-c" "dms ipc call linuxWallpaperEngine next"; }
+Mod+W { spawn "sh" "-c" "dms ipc call plugins toggle dux-lwpe-ng"; }
+Mod+N { spawn "sh" "-c" "dms ipc call dux-lwpe-ng next"; }
 ```
 
 ## Troubleshooting

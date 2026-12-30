@@ -79,7 +79,7 @@ DModal {
 
     modalWidth: Math.min(screenWidth - 80, 1180)
     modalHeight: Math.min(screenHeight - 80, 780)
-    layerNamespace: "dms:plugins:linuxWallpaperEngine"
+    layerNamespace: "dms:plugins:dux-lwpe-ng"
     useOverlayLayer: false
     width: modalWidth
     height: modalHeight

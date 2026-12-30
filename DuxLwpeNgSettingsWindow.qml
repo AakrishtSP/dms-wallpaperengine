@@ -6,14 +6,14 @@ import qs.Services
 import qs.Widgets
 import qs.DCommon.Widgets
 
-// Standalone plugin settings window. It hosts the same LinuxWallpaperEngineSettings
+// Standalone plugin settings window. It hosts the same DuxLwpeNgSettings
 // page that DMS Settings > Plugins loads, so both read and write the same pluginData.
 DFloatingWindow {
     id: win
 
     readonly property string loadToken: String(Date.now())
 
-    title: "Wallpaper Engine Settings"
+    title: "dux-lwpe-ng Settings"
     implicitWidth: 860
     implicitHeight: 860
     minimumSize: Qt.size(560, 480)
@@ -75,7 +75,7 @@ DFloatingWindow {
                 spacing: 2
 
                 StyledText {
-                    text: "Wallpaper Engine"
+                    text: "dux-lwpe-ng"
                     font.pixelSize: Theme.fontSizeLarge
                     font.weight: Font.Bold
                 }
@@ -133,7 +133,7 @@ DFloatingWindow {
         Loader {
             id: settingsLoader
             width: settingsFlick.width - (settingsFlick.contentHeight > settingsFlick.height ? settingsScroll.width : 0)
-            source: Qt.resolvedUrl("LinuxWallpaperEngineSettings.qml") + "?v=" + win.loadToken
+            source: Qt.resolvedUrl("DuxLwpeNgSettings.qml") + "?v=" + win.loadToken
 
             onLoaded: {
                 if (!item) return;

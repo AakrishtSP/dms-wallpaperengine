@@ -12,7 +12,7 @@ import "js/Utils.js" as Utils
 
 PluginSettings {
     id: root
-    pluginId: "linuxWallpaperEngine"
+    pluginId: "dux-lwpe-ng"
     property bool showHeader: true
 
     property var monitors: Quickshell.screens.map(screen => screen.name)
@@ -142,7 +142,7 @@ PluginSettings {
 
     StyledText {
         visible: root.showHeader
-        text: "Linux Wallpaper Engine"
+        text: "dux-lwpe-ng"
         font.pixelSize: Theme.fontSizeLarge
         font.weight: Font.Bold
     }

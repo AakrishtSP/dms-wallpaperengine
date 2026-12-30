@@ -1,8 +1,8 @@
 {
-    "id": "linuxWallpaperEngine",
-    "name": "Linux Wallpaper Engine",
+    "id": "dux-lwpe-ng",
+    "name": "dux-lwpe-ng",
     "description": "Animated wallpaper support using linux-wallpaperengine with Steam Workshop scenes",
-    "version": "1.2.7",
+    "version": "1.3.0",
     "requires_dms": ">=2.0.0",
     "author": "sgtaziz",
     "type": "composite",
@@ -14,16 +14,16 @@
         "dankbar-widget"
     ],
     "components": {
-        "daemon": "./LinuxWallpaperEnginePlugin.qml",
-        "dash": "./dash/WallpaperEngineTab.qml",
-        "widget": "./LinuxWallpaperEngineWidget.qml"
+        "daemon": "./DuxLwpeNgPlugin.qml",
+        "dash": "./dash/DuxLwpeNgTab.qml",
+        "widget": "./DuxLwpeNgWidget.qml"
     },
     "dash": {
-        "title": "Wallpaper Engine",
+        "title": "dux-lwpe-ng",
         "icon": "animated_images"
     },
     "icon": "wallpaper",
-    "settings": "./LinuxWallpaperEngineSettings.qml",
+    "settings": "./DuxLwpeNgSettings.qml",
     "permissions": [
         "settings_read",
         "settings_write"

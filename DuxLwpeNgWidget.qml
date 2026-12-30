@@ -51,7 +51,7 @@ PluginComponent {
     }
 
     function runAction(action) {
-        Quickshell.execDetached(["dms", "ipc", "call", "linuxWallpaperEngine", action])
+        Quickshell.execDetached(["dms", "ipc", "call", "dux-lwpe-ng", action])
         refreshTimer.restart()
     }
 
@@ -140,7 +140,7 @@ PluginComponent {
     popoutContent: Component {
         PopoutComponent {
             id: popout
-            headerText: "Wallpaper Engine"
+            headerText: "dux-lwpe-ng"
             detailsText: root.sceneTitle !== "" ? root.sceneTitle : (root.currentSceneId !== "" ? root.currentSceneId : "No wallpaper configured")
             showCloseButton: true
 
