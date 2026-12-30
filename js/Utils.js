@@ -2,6 +2,9 @@ function escapeRegex(str) {
     return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
+// bash -c script: prints "<id>|<title>" for every scene folder under $1, one per line
+var sceneScanScript = 'src="$1"; cd "$src" 2>/dev/null || exit 0; for dir in */; do id="${dir%/}"; [[ -f "$id/project.json" ]] || continue; title=$(jq -r \'.title // empty\' "$id/project.json" 2>/dev/null); [[ -n "$title" ]] || title="$id"; printf "%s|%s\\n" "$id" "$title"; done'
+
 // Resolve a scene reference to its folder path (for preview/project.json). A sceneId containing "/"
 // is treated as an absolute path and used as-is (matches the engine's translateBackground). Plain
 // ids resolve against backgroundsDir when set (authoritative custom root), else the Steam path.
