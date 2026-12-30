@@ -163,6 +163,7 @@ DModal {
                                         font.pixelSize: Theme.fontSizeMedium
                                         font.weight: Font.Medium
                                         width: parent.width - propertyType.width - Theme.spacingS
+                                        wrapMode: Text.Wrap
                                     }
 
                                     Rectangle {
@@ -192,6 +193,8 @@ DModal {
                                             return boolComponent
                                         } else if (modelData.type === "combo") {
                                             return comboComponent
+                                        } else if (modelData.type === "textinput") {
+                                            return textInputComponent
                                         }
                                         return null
                                     }
@@ -435,6 +438,41 @@ DModal {
                     onValueChanged: (value) => {
                         setPropertyValue(propertyData.name, value)
                     }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: textInputComponent
+
+        Row {
+            width: parent.width
+            spacing: Theme.spacingM
+
+            StyledText {
+                text: "Value:"
+                font.pixelSize: Theme.fontSizeSmall
+                anchors.verticalCenter: parent.verticalCenter
+                width: 60
+            }
+
+            DTextField {
+                id: propertyTextInput
+                width: parent.width - 60 - Theme.spacingM
+                anchors.verticalCenter: parent.verticalCenter
+
+                Binding {
+                    target: propertyTextInput
+                    property: "text"
+                    value: currentValues[propertyData.name] !== undefined
+                        ? String(currentValues[propertyData.name])
+                        : (propertyData.value !== undefined ? String(propertyData.value) : "")
+                    when: !propertyTextInput.activeFocus
+                }
+
+                onEditingFinished: {
+                    setPropertyValue(propertyData.name, text)
                 }
             }
         }
