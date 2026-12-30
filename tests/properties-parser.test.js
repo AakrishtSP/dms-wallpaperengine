@@ -317,3 +317,32 @@ test('default visual effect settings emit no extra engine flags', () => {
         assert.ok(!args.includes(flag), flag + ' should not be passed for defaults')
     }
 })
+
+function loadColorUtils() {
+    const qml = fs.readFileSync(path.join(__dirname, '..', 'ui/ScenePropertiesModal.qml'), 'utf8')
+    const start = qml.indexOf('// BEGIN ColorUtils')
+    const end = qml.indexOf('// END ColorUtils')
+    assert.ok(start !== -1 && end > start, 'color marker missing from ScenePropertiesModal.qml')
+    const context = {}
+    vm.createContext(context)
+    vm.runInContext(qml.slice(start, end), context)
+    return context
+}
+
+test('color property accepts hex, rgba and comma or space separated input', () => {
+    const colors = loadColorUtils()
+    const parse = text => Array.from(colors.parseColorInput(text))
+    assert.deepEqual(parse('#f00'), [1, 0, 0, 1])
+    assert.deepEqual(parse('#f00a'), [1, 0, 0, 0xaa / 255])
+    assert.deepEqual(parse('#ff8000'), [1, 128 / 255, 0, 1])
+    assert.deepEqual(parse('#ff800080'), [1, 128 / 255, 0, 128 / 255])
+    assert.deepEqual(parse('255, 128, 0, 255'), [1, 128 / 255, 0, 1])
+    assert.deepEqual(parse('0.5 0.25 0 1'), [0.5, 0.25, 0, 1])
+    assert.deepEqual(parse('rgba(255, 128, 0, 0.5)'), [1, 128 / 255, 0, 0.5])
+    assert.deepEqual(parse('100%, 50%, 0%, 50%'), [1, 0.5, 0, 0.5])
+    assert.equal(colors.formatColorHex([1, 128 / 255, 0, 0.5]), '#ff800080')
+    assert.equal(colors.parseColorInput('#12345'), null)
+    assert.equal(colors.parseColorInput('300, 0, 0, 1'), null)
+    assert.equal(colors.parseColorInput('1, 2'), null)
+    assert.equal(colors.parseColorInput(''), null)
+})

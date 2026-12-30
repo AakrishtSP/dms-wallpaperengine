@@ -5,6 +5,7 @@ import Quickshell.Io
 import qs.Common
 import qs.Widgets
 import qs.Modals.Common
+import qs.Services
 import qs.DCommon.Widgets
 import "../js/Utils.js" as Utils
 
@@ -26,6 +27,92 @@ DModal {
     positioning: "center"
     allowStacking: true
 
+
+    // BEGIN ColorUtils
+    function normalizeColorArray(value) {
+        if (!value || typeof value !== "object")
+            return [0, 0, 0, 1]
+        var result = [0, 0, 0, 1]
+        for (var i = 0; i < 4; ++i) {
+            var part = Number(value[i])
+            if (!isFinite(part))
+                part = i === 3 ? 1 : 0
+            result[i] = Math.min(1, Math.max(0, part))
+        }
+        return result
+    }
+
+    function parseColorInput(text) {
+        if (text === undefined || text === null)
+            return null
+        var input = String(text).trim()
+        if (input === "")
+            return null
+        if (input.charAt(0) === "#") {
+            var hex = input.slice(1).trim()
+            if (!/^[0-9a-fA-F]+$/.test(hex))
+                return null
+            if (hex.length === 3 || hex.length === 4) {
+                var expanded = ""
+                for (var h = 0; h < hex.length; ++h)
+                    expanded += hex.charAt(h) + hex.charAt(h)
+                hex = expanded
+            }
+            if (hex.length === 6)
+                hex += "ff"
+            if (hex.length !== 8)
+                return null
+            return [
+                parseInt(hex.slice(0, 2), 16) / 255,
+                parseInt(hex.slice(2, 4), 16) / 255,
+                parseInt(hex.slice(4, 6), 16) / 255,
+                parseInt(hex.slice(6, 8), 16) / 255
+            ]
+        }
+        var body = input
+        var functional = input.match(/^rgba?\s*\((.*)\)$/i)
+        if (functional)
+            body = functional[1]
+        var parts = body.split(/[,\s]+/).filter(function (part) { return part.length > 0 })
+        if (parts.length === 3)
+            parts.push("1")
+        if (parts.length !== 4)
+            return null
+        var values = []
+        for (var p = 0; p < parts.length; ++p) {
+            var raw = parts[p]
+            var percent = false
+            if (raw.charAt(raw.length - 1) === "%") {
+                raw = raw.slice(0, -1)
+                percent = true
+            }
+            if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(raw))
+                return null
+            var parsed = parseFloat(raw)
+            if (!isFinite(parsed) || parsed < 0)
+                return null
+            if (percent)
+                parsed /= 100
+            else if (parsed > 1) {
+                if (parsed > 255)
+                    return null
+                parsed /= 255
+            }
+            values.push(Math.min(1, parsed))
+        }
+        return values
+    }
+
+    function formatColorHex(value) {
+        var color = normalizeColorArray(value)
+        var parts = []
+        for (var i = 0; i < 4; ++i) {
+            var hex = Math.round(color[i] * 255).toString(16)
+            parts.push(hex.length < 2 ? "0" + hex : hex)
+        }
+        return "#" + parts.join("")
+    }
+    // END ColorUtils
 
     // BEGIN PropertiesParser (kept in this QML file so plugin reload busts parser caches too)
     function decodeEntities(text) {
@@ -543,6 +630,12 @@ DModal {
         id: colorComponent
 
         Column {
+            property var colorValue: {
+                var raw = currentValues[propertyData.name] !== undefined
+                    ? currentValues[propertyData.name]
+                    : propertyData.value
+                return normalizeColorArray(raw)
+            }
             width: parent.width
             spacing: Theme.spacingS
 
@@ -552,6 +645,65 @@ DModal {
 
                 StyledText {
                     text: "Color:"
+                    font.pixelSize: Theme.fontSizeSmall
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 60
+                }
+
+                DColorButton {
+                    id: colorPickerButton
+                    width: 34
+                    height: 34
+                    swatchColor: Qt.rgba(colorValue[0], colorValue[1], colorValue[2], colorValue[3])
+                    tooltipText: "Choose color"
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    onClicked: {
+                        if (typeof PopoutService === "undefined" || !PopoutService.colorPickerModal)
+                            return
+                        const picker = PopoutService.colorPickerModal
+                        picker.selectedColor = colorPickerButton.swatchColor
+                        picker.pickerTitle = "Choose Color"
+                        picker.onColorSelectedCallback = function (selected) {
+                            setPropertyValue(propertyData.name, normalizeColorArray([
+                                Number(selected.r), Number(selected.g), Number(selected.b), Number(selected.a)
+                            ]))
+                        }
+                        picker.show(true)
+                    }
+                }
+
+                DTextField {
+                    id: colorTextInput
+                    width: parent.width - 60 - colorPickerButton.width - Theme.spacingM * 2
+                    placeholderText: "#rrggbbaa or r,g,b,a"
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Binding {
+                        target: colorTextInput
+                        property: "text"
+                        value: formatColorHex(colorValue)
+                        when: !colorTextInput.activeFocus
+                    }
+
+                    onEditingFinished: {
+                        var parsed = parseColorInput(colorTextInput.text)
+                        if (parsed === null) {
+                            colorTextInput.text = formatColorHex(colorValue)
+                            return
+                        }
+                        setPropertyValue(propertyData.name, parsed)
+                        colorTextInput.text = formatColorHex(parsed)
+                    }
+                }
+            }
+
+            Row {
+                width: parent.width
+                spacing: Theme.spacingM
+
+                StyledText {
+                    text: "RGBA:"
                     font.pixelSize: Theme.fontSizeSmall
                     anchors.verticalCenter: parent.verticalCenter
                     width: 60
@@ -580,17 +732,10 @@ DModal {
                                 minimum: 0
                                 maximum: 255
                                 showValue: false
-                                value: {
-                                    const colorValue = currentValues[propertyData.name]
-                                    if (colorValue) {
-                                        return Math.round((colorValue[index] || 0) * 255)
-                                    }
-                                    return Math.round((propertyData.value ? propertyData.value[index] || 0 : 0) * 255)
-                                }
+                                value: Math.round(colorValue[index] * 255)
 
                                 onSliderValueChanged: {
-                                    var colorArray = (currentValues[propertyData.name] ||
-                                                    propertyData.value || [0, 0, 0, 1]).slice()
+                                    var colorArray = colorValue.slice()
                                     colorArray[index] = value / 255
                                     setPropertyValue(propertyData.name, colorArray)
                                 }
@@ -605,18 +750,6 @@ DModal {
                         }
                     }
                 }
-            }
-
-            Rectangle {
-                width: 100
-                height: 30
-                radius: Theme.cornerRadius
-                border.width: 1
-                border.color: Theme.outline
-
-                property var colorValue: currentValues[propertyData.name] || propertyData.value || [0, 0, 0, 1]
-
-                color: Qt.rgba(colorValue[0] || 0, colorValue[1] || 0, colorValue[2] || 0, colorValue[3] !== undefined ? colorValue[3] : 1)
             }
         }
     }
