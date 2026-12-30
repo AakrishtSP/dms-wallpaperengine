@@ -48,7 +48,9 @@ function buildCommandArgs(o) {
     }
 
     var hwdec = o.settings.hwdec || "auto"
-    if (hwdec === "nvdec-copy" || hwdec === "no") {
+    // "auto" is left to the engine (lwpe-ng picks VAAPI zero-copy on AMD GPUs); explicit
+    // choices are only passed when the engine supports them.
+    if (["nvdec-copy", "vaapi", "vaapi-copy", "no"].indexOf(hwdec) >= 0) {
         args.push("--hwdec")
         args.push(hwdec)
     }
@@ -82,6 +84,9 @@ function buildCommandArgs(o) {
     if (o.settings.noAudioProcessing) args.push("--no-audio-processing")
     if (o.settings.noFullscreenPause) args.push("--no-fullscreen-pause")
     if (o.settings.fullscreenPauseOnlyActive) args.push("--fullscreen-pause-only-active")
+    // tiling compositors (Hyprland, niri) cover the wallpaper with a maximized or workspace-filling
+    // window without it ever being fullscreen; pause for any non-minimized window so the GPU idles
+    if (o.settings.pauseOnAnyWindow) args.push("--fullscreen-pause-any-window")
 
     return args
 }

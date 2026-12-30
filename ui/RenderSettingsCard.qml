@@ -11,6 +11,8 @@ Column {
     property string settingsSceneId: ""
     readonly property var hwdecOptions: [
         "Automatic",
+        "AMD VAAPI (zero-copy)",
+        "AMD VAAPI (copy-back)",
         "NVIDIA NVDEC (copy-back)",
         "Software decoding"
     ]
@@ -19,6 +21,8 @@ Column {
 
     function hwdecDisplay(value) {
         switch (value) {
+        case "vaapi": return "AMD VAAPI (zero-copy)"
+        case "vaapi-copy": return "AMD VAAPI (copy-back)"
         case "nvdec-copy": return "NVIDIA NVDEC (copy-back)"
         case "no": return "Software decoding"
         default: return "Automatic"
@@ -27,6 +31,8 @@ Column {
 
     function hwdecValue(label) {
         switch (label) {
+        case "AMD VAAPI (zero-copy)": return "vaapi"
+        case "AMD VAAPI (copy-back)": return "vaapi-copy"
         case "NVIDIA NVDEC (copy-back)": return "nvdec-copy"
         case "Software decoding": return "no"
         default: return "auto"
@@ -114,7 +120,7 @@ Column {
                 id: fpsSlider
                 width: parent.width - 180 - Theme.spacingM - fpsValueText.width - Theme.spacingM
                 minimum: 10
-                maximum: 144
+                maximum: 240
                 showValue: false
                 anchors.verticalCenter: parent.verticalCenter
 
@@ -138,7 +144,7 @@ Column {
             }
         }
         StyledText {
-            text: "Frame rate for the animated wallpaper"
+            text: "Frame rate for the animated wallpaper (effective maximum is the display refresh rate)"
             font.pixelSize: Theme.fontSizeSmall * 0.9
             opacity: 0.5
             width: parent.width
@@ -180,7 +186,7 @@ Column {
             }
         }
         StyledText {
-            text: "Select automatic, NVIDIA copy-back, or software video decoding"
+            text: "Automatic uses zero-copy VAAPI on AMD GPUs with lwpe-ng; explicit AMD/NVIDIA options override it"
             font.pixelSize: Theme.fontSizeSmall * 0.9
             opacity: 0.5
             width: parent.width
@@ -388,6 +394,11 @@ Column {
                     label: "Pause Only Active",
                     description: "Wayland only: pause only when a fullscreen window is active (activated)",
                     settingKey: "fullscreenPauseOnlyActive"
+                },
+                {
+                    label: "Pause On Any Window",
+                    description: "Pause while any non-minimized window is focused (for tiling compositors like Hyprland and niri)",
+                    settingKey: "pauseOnAnyWindow"
                 }
             ])
 

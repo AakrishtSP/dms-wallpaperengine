@@ -1,13 +1,13 @@
 # DMS-WallpaperEngine
 
-A [DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShell) plugin for [linux-wallpaperengine](https://github.com/Almamu/linux-wallpaperengine).
+A [DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShell) plugin for [linux-wallpaperengine](https://github.com/Almamu/linux-wallpaperengine), with extra integration for [lwpe-ng](https://github.com/AakrishtSP/lwpe-ng).
 
 ![dms-wallpaperengine Screenshot](screenshot.png)
 
 ## Installation
 
 ### Pre-requisites
-1. Install [linux-wallpaperengine](https://github.com/Almamu/linux-wallpaperengine).
+1. Install [linux-wallpaperengine](https://github.com/Almamu/linux-wallpaperengine), or the `lwpe-ng-git` package from the AUR for the lower-latency iGPU fork used by the extra options below. The plugin still invokes the standard `linux-wallpaperengine` command (lwpe-ng provides that alias alongside `lwpe` and `lwpe-ng`).
 
 ### From Plugin Registry (Recommended)
 1. Open DMS Settings
@@ -82,6 +82,14 @@ layer-rule {
 
 Requires a `linux-wallpaperengine` build with the `--layer` flag (upstream PR #585, merged) — on every compositor, not just niri.
 
+### lwpe-ng integration
+When the plugin's `linux-wallpaperengine` resolves to lwpe-ng, these options map directly to its newer flags:
+
+- **Hardware decoder:** `Automatic` is recommended and lwpe-ng picks zero-copy VAAPI on AMD GPUs/iGPUs automatically. You can also explicitly choose `AMD VAAPI (zero-copy)` (`--hwdec vaapi`), `AMD VAAPI (copy-back)` (`--hwdec vaapi-copy`), `NVIDIA NVDEC (copy-back)` (`--hwdec nvdec-copy`), or `Software decoding` (`--hwdec no`). The explicit VAAPI choices require lwpe-ng; upstream may reject them.
+- **Pause On Any Window:** sends `--fullscreen-pause-any-window` so the wallpaper pauses while any non-minimized window is focused (Hyprland/niri tile windows without making them fullscreen) and resumes on an empty workspace. This is separate from **No Fullscreen Pause** and **Pause Only Active**.
+- **FPS:** the slider goes up to 240, so 165 Hz and higher monitors can use their full refresh rate. With lwpe-ng the compositor frame callbacks still cap the real rate at the display refresh.
+- **Background layer:** the plugin always passes `--layer background`, and with lwpe-ng scenes render on the iGPU without waking a discrete NVIDIA GPU for video decode.
+
 ### Custom assets path (`--assets-dir`)
 By default linux-wallpaperengine auto-discovers the WallpaperEngine `assets` folder (shared textures/shaders). If your install lives elsewhere (non-standard Steam path, manual build), set **Assets Folder** under Custom Paths to point at it; the plugin passes it through as `--assets-dir`. Leave it empty for auto-discovery.
 
@@ -140,5 +148,6 @@ Mod+N { spawn "sh" "-c" "dms ipc call linuxWallpaperEngine next"; }
 
 ## Troubleshooting
 - Span groups need a `linux-wallpaperengine` build with `--screen-span` support; check `linux-wallpaperengine --help`.
+- Explicit AMD VAAPI decoder choices need an lwpe-ng build; on upstream use `Automatic`, `NVIDIA NVDEC (copy-back)` or `Software decoding`.
 - `--screen-span` requires Wayland `xdg-output-unstable-v1` support in the compositor for correct positioning.
 - Static wallpaper generation writes one screenshot per output. For span groups, the live `--screen-span` process captures a single wide image, which the plugin crops per monitor (`<monitor>-<sceneId>.jpg`, ordered by screen position, sized to each monitor's native resolution) using ImageMagick (`magick`). Requires `magick`/ImageMagick to be installed for span crops; without it, the whole wide image is applied to each monitor instead.
